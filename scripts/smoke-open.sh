@@ -8,8 +8,9 @@ if [[ -z "$IMG" || ! -f "$IMG" ]]; then
   exit 1
 fi
 
-xcodebuild -scheme justView -configuration Release -destination 'platform=macOS' build CODE_SIGNING_ALLOWED=NO -quiet
-APP="$(find "$HOME/Library/Developer/Xcode/DerivedData/justView-"*/Build/Products/Release/justView.app -maxdepth 0 2>/dev/null | head -1)"
+BUILD="$ROOT/dist/build"
+xcodebuild -scheme justView -configuration Release -destination 'platform=macOS' -derivedDataPath "$BUILD" build CODE_SIGNING_ALLOWED=NO -quiet
+APP="$BUILD/Build/Products/Release/justView.app"
 [[ -d "$APP" ]] || { echo "Release .app not found" >&2; exit 1; }
 
 mkdir -p "$ROOT/dist"

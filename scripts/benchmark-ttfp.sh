@@ -119,12 +119,11 @@ echo "Sample: $SAMPLE ($(sips -g pixelWidth -g pixelHeight "$SAMPLE" 2>/dev/null
 echo "Trials per app: $TRIALS (kill + ${WARMUP_KILL_SLEEP}s between)" >&2
 
 echo "Building justView Benchmark…" >&2
-xcodebuild -scheme 'justView Benchmark' -destination 'platform=macOS' build CODE_SIGNING_ALLOWED=NO -quiet
+BUILD="$ROOT/dist/build"
+xcodebuild -scheme 'justView Benchmark' -destination 'platform=macOS' -derivedDataPath "$BUILD" build CODE_SIGNING_ALLOWED=NO -quiet
 
-BENCH_APP="$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*/Build/Products/Debug/justView Benchmark.app' 2>/dev/null | head -1)"
-if [[ -z "$BENCH_APP" ]]; then
-  BENCH_APP="$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*/Build/Products/Release/justView Benchmark.app' 2>/dev/null | head -1)"
-fi
+BENCH_APP="$BUILD/Build/Products/Debug/justView Benchmark.app"
+[[ -d "$BENCH_APP" ]] || { echo "Benchmark .app not found: $BENCH_APP" >&2; exit 1; }
 RELEASE_APP="$ROOT/dist/justView.app"
 
 OUT="$(mktemp)"

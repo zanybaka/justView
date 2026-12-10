@@ -30,3 +30,5 @@ Log results in `docs/benchmarks.md` (committed template; fill timings locally).
 ## App icon
 
 Source: `resources/icon-source-1024.png`. The sizes in `justView/Assets.xcassets/AppIcon.appiconset` are generated from it.
+
+Marketing screenshot: regenerate empty-window still with `node scripts/render-marketing-empty-window.mjs` (README PNG 2240×1400; then crop window to `pohub-site/src/assets/projects/justview.webp` 440×275 — see script header).

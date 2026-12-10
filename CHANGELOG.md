@@ -4,6 +4,8 @@
 
 First public version.
 
+- README marketing still (`docs/images/window-empty-dark.png`) and `scripts/render-marketing-empty-window.mjs` for regenerating it.
+
 - Folder navigation with ← / →, prefetch of neighboring photos, Finder or strict name order.
 - Zoom, pan, full screen; tiled drawing for images with a side above 16384 px.
 - JPEG, PNG, HEIC, WebP, AVIF, GIF (animated), TIFF, camera RAW and other formats supported by macOS.

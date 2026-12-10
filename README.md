@@ -2,6 +2,10 @@
 
 Fast native macOS image viewer (Apple Silicon, macOS 15+).
 
+<p align="center">
+  <img src="docs/images/window-empty-dark.png" width="560" alt="justView empty window, dark mode — drop a file or press ⌘O">
+</p>
+
 ## How to use
 
 1. **Open a photo** — double-click an image in Finder (after justView is the default app), drag a file onto the window, use **File → Open…** (⌘O), or launch with a file from Terminal.

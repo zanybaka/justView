@@ -110,6 +110,11 @@ final class ViewerView: NSView {
             enterFullScreen(nil)
             return
         }
+        if ViewerKeyboardShortcuts.shouldMoveCurrentToTrash(event),
+           window?.attachedSheet == nil {
+            session.moveCurrentFileToTrash()
+            return
+        }
         switch event.keyCode {
         case 123: session.goPrevious()
         case 124: session.goNext()
@@ -260,6 +265,12 @@ final class ViewerView: NSView {
             NotificationCenter.default.post(name: .viewerDidDisplay, object: session.currentURL)
             session.notifyDisplayedForPrefetch()
             emitTTFPMarkerIfNeeded()
+        } else if session.currentURL == nil {
+            stopAnimation()
+            removeTiles()
+            imageLayer.contents = nil
+            imageLayerURL = nil
+            toolTip = nil
         }
         needsDisplay = true
     }

@@ -262,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = "Keyboard shortcuts"
         alert.informativeText = """
         ← / → — previous / next image
+        ⌫ — move current file to Trash (no confirmation)
         ⌘O — open file · ⌘P — print
         ⌘ + / ⌘ − — zoom in / out
         ⌘0 — actual size · ⌘9 — zoom to fit

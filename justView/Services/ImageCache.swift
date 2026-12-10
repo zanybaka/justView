@@ -71,6 +71,15 @@ final class ImageCache: @unchecked Sendable {
         lock.unlock()
     }
 
+    func remove(for url: URL) {
+        lock.lock()
+        storage.removeValue(forKey: url)
+        if let idx = order.firstIndex(of: url) {
+            order.remove(at: idx)
+        }
+        lock.unlock()
+    }
+
     private func touchLocked(_ url: URL) {
         if let idx = order.firstIndex(of: url) {
             order.remove(at: idx)

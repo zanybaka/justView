@@ -15,7 +15,8 @@ Fast native macOS image viewer (Apple Silicon, macOS 15+).
 5. **Full screen** — press **f** (Russian: **а**) or **View → Enter Full Screen** (⌃⌘F).
 6. **Print** — **⌘P** or **File → Print…** (when a photo is open).
 7. **Settings** — **justView → Settings…** (⌘,); **Esc** closes the window.
-8. **Quit** — **⌘Q** or close the viewer window.
+8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous image in the folder.
+9. **Quit** — **⌘Q** or close the viewer window.
 
 Supported formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, and more (see Settings → default viewer).
 

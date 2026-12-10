@@ -24,6 +24,16 @@ final class LoadScheduler: @unchecked Sendable {
         prefetchQueue.qualityOfService = .utility
     }
 
+    /// Drops queued decodes after the current file is gone (e.g. moved to Trash).
+    func abandonCurrentFile() {
+        flightLock.lock()
+        currentURL = nil
+        decodeGeneration &+= 1
+        flightLock.unlock()
+        currentQueue.cancelAllOperations()
+        prefetchQueue.cancelAllOperations()
+    }
+
     /// Call on every file switch, including cache hits: pending current-file work for other files is dropped.
     func makeCurrent(_ url: URL) {
         flightLock.lock()

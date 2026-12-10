@@ -20,6 +20,18 @@ final class SessionMenuStateTests: XCTestCase {
         XCTAssertFalse(session.canShowInfoPanel())
     }
 
+    func testCanMoveCurrentToTrashMatchesInfoGating() {
+        let (session, prefs) = makeSession()
+        XCTAssertFalse(session.canMoveCurrentToTrash())
+
+        let url = URL(fileURLWithPath: "/tmp/a.jpg")
+        session.open(url: url, preferences: prefs)
+        XCTAssertTrue(session.canMoveCurrentToTrash())
+
+        session.reportDecodeError("bad", for: url)
+        XCTAssertFalse(session.canMoveCurrentToTrash())
+    }
+
     func testPrintableImageNilWhenNoFileOrError() {
         let (session, prefs) = makeSession()
         XCTAssertNil(session.printableImage())

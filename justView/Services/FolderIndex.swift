@@ -87,6 +87,16 @@ struct FolderIndex: Sendable {
         return FolderIndex(urls: urls, currentIndex: idx)
     }
 
+    /// Removes the entry at `index`; `nil` if the list becomes empty. New cursor prefers the next file, or the previous if the last item was removed.
+    func removingEntry(at index: Int) -> FolderIndex? {
+        guard index >= 0, index < urls.count else { return nil }
+        var newUrls = urls
+        newUrls.remove(at: index)
+        guard !newUrls.isEmpty else { return nil }
+        let newIdx = min(index, newUrls.count - 1)
+        return FolderIndex(urls: newUrls, currentIndex: newIdx)
+    }
+
     func resort(sortOrder: NameSortOrder) -> FolderIndex {
         var sorted = urls
         sorted.sort { a, b in

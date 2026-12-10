@@ -93,6 +93,50 @@ final class SessionController: NSObject {
         currentURL != nil && errorMessage == nil
     }
 
+    func canMoveCurrentToTrash() -> Bool {
+        currentURL != nil && errorMessage == nil
+    }
+
+    /// Moves the current file to the system Trash with no confirmation; shows the next image or empty state.
+    func moveCurrentFileToTrash() {
+        guard canMoveCurrentToTrash(), let url = currentURL else { return }
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        } catch {
+            reportDecodeError("Could not move to Trash: \(error.localizedDescription)", for: url)
+            return
+        }
+        cache.remove(for: url)
+        prefetchScheduledForCurrent = false
+        InfoPanelController.shared.closePanel()
+
+        let std = url.standardizedFileURL
+        if let index = folderIndex, let idx = index.urls.firstIndex(where: { $0.standardizedFileURL == std }) {
+            if let nextIndex = index.removingEntry(at: idx) {
+                folderIndex = nextIndex
+                guard let nextURL = nextIndex.currentURL else { return }
+                switchTo(url: nextURL)
+            } else {
+                folderIndex = nil
+                scheduler.abandonCurrentFile()
+                clearAfterLastFileRemoved()
+            }
+            return
+        }
+
+        scheduler.abandonCurrentFile()
+        clearAfterLastFileRemoved()
+    }
+
+    private func clearAfterLastFileRemoved() {
+        currentURL = nil
+        displayedImage = nil
+        errorMessage = nil
+        noticeMessage = nil
+        notifyURLChanged()
+        notifyDisplay()
+    }
+
     /// Best available bitmap for printing (prefers full-resolution cache).
     func printableImage() -> DecodedImage? {
         guard errorMessage == nil, let url = currentURL else { return nil }

@@ -85,4 +85,10 @@ enum ViewerKeyboardShortcuts {
         let char = event.charactersIgnoringModifiers?.lowercased() ?? ""
         return char == "f" || char == "а"
     }
+
+    /// Plain Backspace/Delete (no ⌘/⌃/⌥/⇧) — move the current file to Trash.
+    static func shouldMoveCurrentToTrash(_ event: NSEvent) -> Bool {
+        guard plainLetterKey(event), !event.modifierFlags.contains(.shift) else { return false }
+        return event.keyCode == 51
+    }
 }

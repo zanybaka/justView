@@ -50,6 +50,29 @@ final class ViewerKeyboardShortcutsTests: XCTestCase {
       XCTAssertFalse(ViewerKeyboardShortcuts.shouldToggleFullScreen(event))
   }
 
+  func testBackspaceMovesToTrash() {
+      XCTAssertTrue(ViewerKeyboardShortcuts.shouldMoveCurrentToTrash(keyEvent(keyCode: 51, characters: "\u{8}")))
+  }
+
+  func testBackspaceTrashIgnoresCommandAndShift() {
+      let modifierSets: [NSEvent.ModifierFlags] = [.command, .shift, [.control, .option]]
+      for flags in modifierSets {
+          let event = NSEvent.keyEvent(
+              with: .keyDown,
+              location: .zero,
+              modifierFlags: flags,
+              timestamp: 0,
+              windowNumber: 0,
+              context: nil,
+              characters: "\u{8}",
+              charactersIgnoringModifiers: "\u{8}",
+              isARepeat: false,
+              keyCode: 51
+          )!
+          XCTAssertFalse(ViewerKeyboardShortcuts.shouldMoveCurrentToTrash(event))
+      }
+  }
+
   func testInfoKeyIgnoresCommand() {
       let event = NSEvent.keyEvent(
           with: .keyDown,

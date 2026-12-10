@@ -21,6 +21,8 @@ To browse with **←** and **→**, justView lists the folder of the opened phot
 
 ## Install (unsigned build)
 
+Download the zip from the [latest release](https://github.com/zanybaka/justView/releases/latest), unzip it and move `justView.app` to Applications. The app is not signed with an Apple certificate, so remove the quarantine flag once:
+
 ```bash
 xattr -d com.apple.quarantine /Applications/justView.app
 ```

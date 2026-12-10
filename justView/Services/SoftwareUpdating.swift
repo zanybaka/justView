@@ -7,8 +7,8 @@ protocol SoftwareUpdating: AnyObject {
 }
 
 enum UpdateConfiguration {
-    /// A Sparkle EdDSA public key is 32 base64-encoded bytes. The repository ships a placeholder,
-    /// and Sparkle shows an error alert when started with it.
+    /// A Sparkle EdDSA public key is 32 base64-encoded bytes. Sparkle shows an error alert when
+    /// started with anything else, so update UI is hidden in that case.
     static func isValidPublicKey(_ key: String?) -> Bool {
         key.flatMap { Data(base64Encoded: $0) }?.count == 32
     }

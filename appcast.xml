@@ -4,10 +4,11 @@
     <title>justView updates</title>
     <item>
       <title>0.1.0</title>
-      <pubDate>Tue, 09 Dec 2026 00:00:00 +0000</pubDate>
-      <sparkle:version>1</sparkle:version>
+      <pubDate>Thu, 10 Dec 2026 17:32:11 +0000</pubDate>
+      <sparkle:version>10</sparkle:version>
       <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
-      <enclosure url="https://github.com/zanybaka/justView/releases/download/v0.1.0/justView-0.1.0-macos-arm64.zip" sparkle:os="macos" length="0" type="application/octet-stream" sparkle:edSignature="REPLACE_AFTER_RELEASE_BUILD"/>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/zanybaka/justView/releases/download/v0.1.0/justView-0.1.0-macos-arm64.zip" sparkle:os="macos" length="1774792" type="application/octet-stream" sparkle:edSignature="aPwQ+kkK+F80NdYE9SKt1hh2BxapwpVaAxAOZ/BIdD/uqOhQeAcDGRVPV63hUGwnYg610hXEh+UzCtcswnltBg=="/>
     </item>
   </channel>
 </rss>

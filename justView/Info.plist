@@ -330,6 +330,6 @@
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/zanybaka/justView/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>REPLACE_WITH_EDDSA_PUBLIC_KEY</string>
+	<string>ZgpwsI8PnIXBigmvpSXY9I7s0KVvNyRi9aV8mT1Qxk4=</string>
 </dict>
 </plist>

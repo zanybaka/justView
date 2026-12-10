@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 — 2026-12-10
 
 First public version.
 
@@ -8,4 +8,5 @@ First public version.
 - Zoom, pan, full screen; tiled drawing for images with a side above 16384 px.
 - JPEG, PNG, HEIC, WebP, AVIF, GIF (animated), TIFF, camera RAW and other formats supported by macOS.
 - Info panel, printing, settings, "Set as Default Viewer".
+- Automatic updates (Sparkle), switchable in settings.
 - Decode size limits for oversized files; unsupported and non-regular files are not opened.

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>justView updates</title>
+    <item>
+      <title>0.1.0</title>
+      <pubDate>Tue, 09 Dec 2026 00:00:00 +0000</pubDate>
+      <sparkle:version>1</sparkle:version>
+      <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+      <enclosure url="https://github.com/zanybaka/justView/releases/download/v0.1.0/justView-0.1.0-macos-arm64.zip" sparkle:os="macos" length="0" type="application/octet-stream" sparkle:edSignature="REPLACE_AFTER_RELEASE_BUILD"/>
+    </item>
+  </channel>
+</rss>

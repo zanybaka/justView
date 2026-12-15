@@ -12,7 +12,9 @@
 - Without a valid `SUPublicEDKey` the app hides all update UI and never starts Sparkle.
 - **RAW:** the first paint uses the embedded preview when it is at least as large as the window; otherwise the file is developed, which is slow. Full resolution always develops the file. Not tested against real camera files.
 - Images with a side above 16384 px are drawn tiled. Files above 32768 px a side, or 512 MB decoded (about 134 MP), are refused.
-- **Release:** raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, run `./scripts/release-local.sh <version>` → `dist/justView-<version>-macos-arm64.zip`, sign the zip with Sparkle’s `sign_update`, publish it as GitHub release `v<version>`, then add the signature, length and build number to `appcast.xml`.
+- **Release (GitHub Actions):** raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` (the build must be greater than the last `sparkle:version` in `appcast.xml`), commit and push to `main`, then push tag `v<version>`. `.github/workflows/release.yml` verifies the tag matches the project version, builds `dist/justView-<version>-macos-arm64.zip` with `./scripts/release-local.sh`, signs the zip with Sparkle’s `sign_update`, publishes GitHub release `v<version>`, and prepends the item to `appcast.xml` on `main` via `scripts/update-appcast.py`. Re-running the workflow for the same tag is safe.
+- **Signing secret:** export the Sparkle EdDSA private key (`generate_keys -x <file>`; the shared justStats key in the maintainer’s keychain) and add the exported file contents as repository secret `SPARKLE_PRIVATE_KEY` (Settings → Secrets and variables → Actions). The private key is never committed; `SUPublicEDKey` in `Info.plist` remains public.
+- **Manual release fallback:** bump the versions, `./scripts/release-local.sh <version>`, sign the zip with `sign_update`, `gh release create v<version> dist/justView-<version>-macos-arm64.zip`, then `python3 scripts/update-appcast.py --appcast appcast.xml --version <version> --build <build> --url <release-zip-url> --signature <edSignature> --length <bytes>`.
 - **Instruments:** not run in CI — manual checklist below.
 
 ## Instruments checklist (pre-release)

@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check Sparkle signing secret
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SPARKLE_PRIVATE_KEY:-}" ]]; then
+            echo "::error::Repository secret SPARKLE_PRIVATE_KEY is missing. Export the Sparkle EdDSA private key with 'generate_keys -x <file>' and add the file contents under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Resolve and verify version
+        id: version
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          if [[ "$TAG" != v* ]]; then
+            echo "::error::Release tag must look like v<version>, got $TAG"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+            echo "::error::Tag $TAG does not point to a commit on main"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          PROJECT_VERSION=$(grep -m1 'MARKETING_VERSION = ' justView.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);/\1/' | tr -d '[:space:]')
+          PROJECT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION = ' justView.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);/\1/' | tr -d '[:space:]')
+          if [[ ! "$PROJECT_BUILD" =~ ^[0-9]+$ ]]; then
+            echo "::error::CURRENT_PROJECT_VERSION is not a number: $PROJECT_BUILD"
+            exit 1
+          fi
+          if [[ "$VERSION" != "$PROJECT_VERSION" ]]; then
+            echo "::error::Tag $TAG does not match MARKETING_VERSION $PROJECT_VERSION in justView.xcodeproj/project.pbxproj"
+            exit 1
+          fi
+          if ! grep -q "<sparkle:version>${PROJECT_BUILD}</sparkle:version>" appcast.xml; then
+            LAST_BUILD=$(sed -nE 's/.*<sparkle:version>([0-9]+)<\/sparkle:version>.*/\1/p' appcast.xml | sort -n | tail -1)
+            if [[ -n "$LAST_BUILD" && "$PROJECT_BUILD" -le "$LAST_BUILD" ]]; then
+              echo "::error::CURRENT_PROJECT_VERSION $PROJECT_BUILD must be greater than the last appcast build $LAST_BUILD"
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$PROJECT_BUILD" >> "$GITHUB_OUTPUT"
+
+      - name: Build release zip
+        run: ./scripts/release-local.sh "${{ steps.version.outputs.version }}"
+
+      - name: Sign update archive
+        id: sign
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ZIP="dist/justView-${VERSION}-macos-arm64.zip"
+          SIGN_UPDATE="dist/build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
+          if [[ ! -x "$SIGN_UPDATE" ]]; then
+            SIGN_UPDATE=$(find dist/build -type f -name sign_update ! -path '*old_dsa_scripts*' | sed -n '1p')
+          fi
+          if [[ -z "$SIGN_UPDATE" || ! -x "$SIGN_UPDATE" ]]; then
+            echo "::error::Sparkle sign_update tool not found in the build artifacts"
+            exit 1
+          fi
+          SIGNATURE=$(printf '%s\n' "$SPARKLE_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - -p "$ZIP")
+          if [[ -z "$SIGNATURE" ]]; then
+            echo "::error::sign_update produced an empty signature; check SPARKLE_PRIVATE_KEY"
+            exit 1
+          fi
+          LENGTH=$(stat -f%z "$ZIP")
+          echo "signature=$SIGNATURE" >> "$GITHUB_OUTPUT"
+          echo "length=$LENGTH" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ZIP="dist/justView-${VERSION}-macos-arm64.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --title "justView ${VERSION}" --generate-notes
+          fi
+
+      - name: Update appcast
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+          SIGNATURE: ${{ steps.sign.outputs.signature }}
+          LENGTH: ${{ steps.sign.outputs.length }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git pull --rebase origin main
+          URL="https://github.com/${REPOSITORY}/releases/download/${TAG}/justView-${VERSION}-macos-arm64.zip"
+          python3 scripts/update-appcast.py \
+            --appcast appcast.xml \
+            --version "$VERSION" \
+            --build "$BUILD" \
+            --url "$URL" \
+            --signature "$SIGNATURE" \
+            --length "$LENGTH"
+
+      - name: Commit and push appcast
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- appcast.xml; then
+            echo "appcast.xml is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add appcast.xml
+          git commit -m "Update appcast for ${TAG}"
+          git push origin HEAD:main

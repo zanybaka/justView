@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-15
+
+- Esc closes the viewer window like ⌘Q (first Esc closes Info when it is open).
+- Backspace moves the current file to Trash without confirmation.
+- Releases are built, signed, published and added to the appcast by GitHub Actions.
+
 ## 0.1.0 — 2026-12-10
 
 First public version.

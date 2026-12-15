@@ -11,12 +11,12 @@ Fast native macOS image viewer (Apple Silicon, macOS 15+).
 1. **Open a photo** — double-click an image in Finder (after justView is the default app), drag a file onto the window, use **File → Open…** (⌘O), or launch with a file from Terminal.
 2. **Browse the folder** — **←** and **→** move to the previous or next image in the same folder.
 3. **Zoom** — **⌘+** / **⌘−**, pinch on a trackpad, or the mouse scroll wheel. **⌘0** is actual size; **⌘9** fits the image to the window.
-4. **Info** — press **i** (Russian: **ш**) or **View → Show Info**; **Esc** closes Info.
+4. **Info** — press **i** (Russian: **ш**) or **View → Show Info**; **Esc** closes Info (a second **Esc** closes the window).
 5. **Full screen** — press **f** (Russian: **а**) or **View → Enter Full Screen** (⌃⌘F).
 6. **Print** — **⌘P** or **File → Print…** (when a photo is open).
 7. **Settings** — **justView → Settings…** (⌘,); **Esc** closes the window.
 8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous image in the folder.
-9. **Quit** — **⌘Q** or close the viewer window.
+9. **Quit** — **⌘Q**, **Esc** in the viewer, or close the viewer window.
 
 Supported formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, and more (see Settings → default viewer).
 

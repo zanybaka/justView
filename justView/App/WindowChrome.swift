@@ -91,4 +91,23 @@ enum ViewerKeyboardShortcuts {
         guard plainLetterKey(event), !event.modifierFlags.contains(.shift) else { return false }
         return event.keyCode == 51
     }
+
+    /// Plain Esc (no ⌘/⌃/⌥/⇧).
+    static func isEscapeKey(_ event: NSEvent) -> Bool {
+        guard plainLetterKey(event), !event.modifierFlags.contains(.shift) else { return false }
+        return event.keyCode == 53
+    }
+
+    enum EscapeAction: Equatable {
+        case closeInfo
+        case closeWindow
+        case passThrough
+    }
+
+    /// Esc closes Info first; otherwise it closes the main window like ⌘Q, unless a sheet is attached.
+    static func escapeAction(infoVisible: Bool, sheetAttached: Bool) -> EscapeAction {
+        if infoVisible { return .closeInfo }
+        if sheetAttached { return .passThrough }
+        return .closeWindow
+    }
 }

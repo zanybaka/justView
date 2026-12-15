@@ -115,15 +115,23 @@ final class ViewerView: NSView {
             session.moveCurrentFileToTrash()
             return
         }
+        if ViewerKeyboardShortcuts.isEscapeKey(event) {
+            switch ViewerKeyboardShortcuts.escapeAction(
+                infoVisible: InfoPanelController.shared.isVisible,
+                sheetAttached: window?.attachedSheet != nil
+            ) {
+            case .closeInfo:
+                InfoPanelController.shared.closePanel()
+            case .closeWindow:
+                window?.performClose(nil)
+            case .passThrough:
+                super.keyDown(with: event)
+            }
+            return
+        }
         switch event.keyCode {
         case 123: session.goPrevious()
         case 124: session.goNext()
-        case 53: // Esc — close Info when visible
-            if InfoPanelController.shared.isVisible {
-                InfoPanelController.shared.closePanel()
-                return
-            }
-            super.keyDown(with: event)
         default:
             super.keyDown(with: event)
         }

@@ -73,6 +73,50 @@ final class ViewerKeyboardShortcutsTests: XCTestCase {
       }
   }
 
+  func testEscapeKeyPlain() {
+      XCTAssertTrue(ViewerKeyboardShortcuts.isEscapeKey(keyEvent(keyCode: 53, characters: "\u{1b}")))
+  }
+
+  func testEscapeKeyIgnoresModifiers() {
+      let modifierSets: [NSEvent.ModifierFlags] = [.command, .shift, [.control, .option]]
+      for flags in modifierSets {
+          let event = NSEvent.keyEvent(
+              with: .keyDown,
+              location: .zero,
+              modifierFlags: flags,
+              timestamp: 0,
+              windowNumber: 0,
+              context: nil,
+              characters: "\u{1b}",
+              charactersIgnoringModifiers: "\u{1b}",
+              isARepeat: false,
+              keyCode: 53
+          )!
+          XCTAssertFalse(ViewerKeyboardShortcuts.isEscapeKey(event))
+      }
+  }
+
+  func testEscapeClosesInfoFirst() {
+      XCTAssertEqual(
+          ViewerKeyboardShortcuts.escapeAction(infoVisible: true, sheetAttached: false),
+          .closeInfo
+      )
+  }
+
+  func testEscapeClosesWindowWhenInfoHidden() {
+      XCTAssertEqual(
+          ViewerKeyboardShortcuts.escapeAction(infoVisible: false, sheetAttached: false),
+          .closeWindow
+      )
+  }
+
+  func testEscapeDoesNotCloseWindowWithAttachedSheet() {
+      XCTAssertEqual(
+          ViewerKeyboardShortcuts.escapeAction(infoVisible: false, sheetAttached: true),
+          .passThrough
+      )
+  }
+
   func testInfoKeyIgnoresCommand() {
       let event = NSEvent.keyEvent(
           with: .keyDown,

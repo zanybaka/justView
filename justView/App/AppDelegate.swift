@@ -267,7 +267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ⌘ + / ⌘ − — zoom in / out
         ⌘0 — actual size · ⌘9 — zoom to fit
         i or ш — info panel · f or а — full screen (any layout)
-        Esc — close Info or Settings · ⌘, — settings · ⌃⌘F — full screen
+        Esc — close Info, else close the window (quit) · Settings Esc closes Settings
+        ⌘, — settings · ⌃⌘F — full screen
         Scroll wheel — zoom (mouse) or pan (trackpad)
         """
         alert.runModal()

@@ -8,8 +8,20 @@ import AVFoundation
 final class AirPlayButton: NSView {
     var onPresentation: ((Bool) -> Void)?
     private var picker: NSView?
+    private(set) var hovering = false {
+        didSet { needsDisplay = true }
+    }
 
-    init(player: AVPlayer) {
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovering else { return }
+        NSColor.labelColor.mediaHoverFill.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+    }
+
+    init(player: AVPlayer, drawsHoverBackground: Bool = true) {
         super.init(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
         guard let kit = Bundle(path: "/System/Library/Frameworks/AVKit.framework"),
               let type = kit.classNamed("AVRoutePickerView") as? NSView.Type else {
@@ -23,6 +35,11 @@ final class AirPlayButton: NSView {
         view.toolTip = "AirPlay"
         picker = view
         addSubview(view)
+        if drawsHoverBackground {
+            addTrackingArea(NSTrackingArea(rect: .zero,
+                options: [.inVisibleRect, .mouseEnteredAndExited, .activeInKeyWindow],
+                owner: self, userInfo: nil))
+        }
     }
 
     @available(*, unavailable)

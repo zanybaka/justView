@@ -1,4 +1,4 @@
-# justView video plan
+# justView media plan
 
 One viewer for mixed local folders on Apple Silicon. Keep ImageIO and its cache
 independent from playback. See [design and regression plan](docs/video.md).
@@ -268,3 +268,179 @@ Depends on: VIDEO-026
 Agent: auto
 Docs: docs/video.md
 Verify: Native LaunchServices regression test, full XCTest suite and installed app associations
+
+## Phase 8 — Local audio and Poster 14
+
+- [x] AUDIO-001 Isolate audio entry points
+Task Context: Keep regular images and movies on the existing early-open path. Route audio, folders and playlists explicitly.
+Task DOD: Register alternate handlers, preserve defaults and skip audio in existing browsing modes. Stop the outgoing session on media changes.
+Priority: P2
+Size: M
+Depends on:
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Registry parity, mixed-folder tests and LaunchServices
+
+- [x] AUDIO-002 Read folder queues and M3U playlists
+Task Context: Start an individual file while loading its neighbours. Accept a folder or a local UTF-8 playlist.
+Task DOD: Natural order for directories, playlist order including repeats, missing-entry feedback, cancellation on replacement.
+Priority: P2
+Size: M
+Depends on: AUDIO-001
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Source and selection tests
+
+- [x] AUDIO-003 Play and inspect local audio
+Task Context: Reuse AVFoundation. Read cover art and sample levels on demand.
+Task DOD: Play, pause, seek, change speed and volume, advance, stop at end. Ignore obsolete callbacks.
+Priority: P2
+Size: M
+Depends on: AUDIO-002
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: AVPlayer and metadata tests
+
+- [x] AUDIO-004 Build Poster 14 and Minimal
+Task Context: Provide a macOS window and full-screen design with keyboard controls.
+Task DOD: Persist style, fit art and draw the fallback, support search and a collapsible queue, verify layouts at two widths.
+Priority: P2
+Size: L
+Depends on: AUDIO-003
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Render both styles and exercise keyboard actions
+
+- [x] AUDIO-005 Manage queue and animate hiding
+Task Context: Keep hide, playlist removal and confirmed file deletion distinct.
+Task DOD: Neighbour rows slide into the gap, respect Reduce Motion, allow restore, session favourites and undo of list edits. Never rewrite a playlist.
+Priority: P2
+Size: M
+Depends on: AUDIO-004
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Queue tests and rendered interaction
+
+- [x] AUDIO-006 Check launch performance against pre-audio
+Task Context: Compare equivalent Release builds on the same Mac. Label: ignore-automation.
+Task DOD: Run tests and alternate fresh launches on JPEG, PNG, MP4, MOV and M4V. Investigate median >5% or p90 >10% and document measurements.
+Priority: P2
+Size: M
+Depends on: AUDIO-005
+Agent: auto
+Docs: docs/audio.md
+Verify: XCTest and scripts/benchmark-media.py
+
+## Phase 9 — Audio interaction and file associations
+
+- [x] AUDIO-007 Set the Mac’s audio and playlist handlers
+Task Context: Use the installed Release for every declared audio extension, M3U and M3U8.
+Task DOD: Save prior associations and verify each extension after install. Preserve photo and movie handlers.
+Priority: P2
+Size: S
+Depends on: AUDIO-001
+Agent: auto
+Docs: docs/audio.md
+Verify: NSWorkspace queries
+
+- [x] AUDIO-008 Stabilize track switches and animate playback
+Task Context: Keep the visual and controls in fixed slots. Show movement tied to playback without extra decoding on the photo or video path.
+Task DOD: No empty flash between tracks. Progress follows play, pause and seek. Respect Reduce Motion.
+Priority: P2
+Size: M
+Depends on: AUDIO-004
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Render transitions and compare frames
+
+- [x] AUDIO-009 Make Favourites a visible toggle
+Task Context: Use a heart in the transport and show membership in the queue.
+Task DOD: Empty and filled states update immediately. Toggling any row keeps playback intact except when removing the active favourite from the favourites queue.
+Priority: P2
+Size: M
+Depends on: AUDIO-005
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Queue and button tests
+
+- [x] AUDIO-010 Improve hover feedback and check desktop UX
+Task Context: Clarify hover, pressed and active states in both appearances. Label: ignore-automation.
+Task DOD: Try buttons, switching, hiding, keyboard, full screen and favourites. Check actual rendering and run regression tests.
+Priority: P2
+Size: M
+Depends on: AUDIO-008, AUDIO-009
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Rendered desktop exercise and XCTest
+
+## Phase 10 — Launch diagnostics and playback feedback
+
+- [x] TRACE-001 Isolate the missing MP4 first-frame marker
+Task Context: Compare archived diagnostics with controlled launches. Trace file delivery, routing, AVPlayer and readiness separately.
+Task DOD: Exercise the same MP4 with pre-audio and an audio-capable Release. Record uncertainties and make failures observable.
+Priority: P2
+Size: M
+Depends on: VIDEO-027
+Agent: auto
+Docs: README.Dev.md, docs/audio.md
+Verify: scripts/check-launch-diagnostics.py and docs/audio.md. Original cause remains unconfirmed.
+
+- [x] AUDIO-011 Make the visualization an honest track overview
+Task Context: Replace the moving look-ahead window and artificial sway with a stable full-duration amplitude overview.
+Task DOD: The shape stays fixed on play, pause and seek. Short and long files cover the entire duration without a continuous second decode.
+Priority: P2
+Size: M
+Depends on: AUDIO-008
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Synthetic signal and rendered checks
+
+- [x] MEDIA-001 Give sliders and AirPlay real hover feedback
+Task Context: Use the same pointer states for audio and video. Keep the system route picker and slider hit areas intact.
+Task DOD: Enter, move and exit over playback, volume and AirPlay. Verify highlights, clicks and video auto-hide.
+Priority: P2
+Size: M
+Depends on: AUDIO-010
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Native window tests and screenshots
+
+- [x] MEDIA-002 Recheck launch regression against pre-audio
+Task Context: Measure both Release builds on the same samples. Label: ignore-automation.
+Task DOD: Report JPEG, PNG, MP4, MOV and M4V medians, p90 and all timeouts. Run desktop tests.
+Priority: P2
+Size: M
+Depends on: TRACE-001, AUDIO-011, MEDIA-001
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: XCTest and alternating LaunchServices trials
+
+- [x] AUDIO-012 Simplify the player background
+Task Context: Use a neutral macOS appearance by default and remove background gradients from the audio styles.
+Task DOD: Keep explicitly saved choices. Render Minimal in both appearances, a flat tinted Poster and the optional Sunset illustration.
+Priority: P2
+Size: S
+Depends on: AUDIO-011
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Native rendering and style checks
+
+- [x] AUDIO-013 Add a quiet birch landscape next to Sunset
+Task Context: Draw a flat landscape with distant roofs, open meadow and a small cluster of birches. Keep the references understated.
+Task DOD: Available from Visual, saved like Sunset. Check with and without artwork, list open and hidden, and at narrow widths.
+Priority: P2
+Size: S
+Depends on: AUDIO-012
+Agent: auto
+Docs: README.md, docs/audio.md
+Verify: Native rendering and style checks
+
+- [x] MEDIA-003 Match slider and AirPlay hover to adjacent buttons
+Task Context: Replace the extra accent-coloured hover with the player’s existing neutral treatment.
+Task DOD: Match audio button hover in light and dark appearances. Use the existing video hover and retain keyboard focus, native picker clicks and slider behavior.
+Priority: P2
+Size: S
+Depends on: MEDIA-001
+Agent: auto
+Docs: docs/audio.md
+Verify: Native pointer checks, screenshots and XCTest

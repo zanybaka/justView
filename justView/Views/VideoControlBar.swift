@@ -15,7 +15,7 @@ final class VideoControlBar: NSView {
     private var volumeTracking = false
     private var pointerInside = false
     private var collapseTask: Task<Void, Never>?
-    let volume = NSSlider()
+    let volume = MediaSlider()
     var onInteraction: (() -> Void)?
     private var compact = false
     private var wideLayout: [NSLayoutConstraint] = []

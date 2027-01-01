@@ -28,7 +28,7 @@ final class VideoView: NSView {
     private let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     private lazy var playButton = button(action: #selector(togglePlay), size: 52)
     private lazy var muteButton = button(action: #selector(toggleMute))
-    private lazy var slider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
+    private lazy var slider = MediaSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
     private lazy var clock = NSTextField(labelWithString: "")
     var onReady: (() -> Void)?
     var onError: ((String) -> Void)?
@@ -52,6 +52,13 @@ final class VideoView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    var firstFrameDiagnostics: String {
+        let item = player.currentItem
+        let error = (item?.error as NSError?)?.code ?? 0
+        return "item=\(item?.status.rawValue ?? -1) code=\(error) playback=\(player.timeControlStatus.rawValue) "
+            + "ready=\(movieLayer.isReadyForDisplay) observing=\(readyObservation != nil)"
+    }
 
     func start(paused: Bool = false) {
         guard let item = player.currentItem else { return }
@@ -354,6 +361,7 @@ final class VideoView: NSView {
     }
 
     private func installControls() {
+        slider.drawsHoverBackground = false
         slider.refusesFirstResponder = true
         slider.isContinuous = true
         slider.setAccessibilityLabel("Playback position")
@@ -381,7 +389,7 @@ final class VideoView: NSView {
         NotificationCenter.default.addObserver(self, selector: #selector(refreshEndMode),
                                                name: .videoEndModeChanged, object: nil)
         refreshEndMode()
-        let output = AirPlayButton(player: player)
+        let output = AirPlayButton(player: player, drawsHoverBackground: false)
         output.onPresentation = { [weak self] visible in
             self?.presenting = visible
             self?.showControls()

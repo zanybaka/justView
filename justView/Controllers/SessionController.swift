@@ -177,6 +177,15 @@ final class SessionController: NSObject {
         clearAfterLastFileRemoved()
     }
 
+    func leaveForAudio() {
+        guard currentURL != nil else { return }
+        listingGeneration &+= 1
+        pendingVideoAdvance = nil
+        folderIndex = nil
+        scheduler.abandonCurrentFile()
+        clearAfterLastFileRemoved()
+    }
+
     private func clearAfterLastFileRemoved() {
         folderURLs = []
         currentURL = nil

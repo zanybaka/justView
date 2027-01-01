@@ -1,20 +1,38 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2027-01-01
 
-- Browse static SVG and SVGZ images alongside photos. Keep vector detail when zooming and printing.
-- Keep videos paused on their first frame while browsing in either direction, including across photos, until playback resumes.
-- Keep the selected playback speed when switching clips manually or automatically. Start each new viewing session at 1×.
-- Use Previous Video and Next Video or ⌥⌘← and ⌥⌘→ to switch clips, skip photos and wrap around the folder.
-- Choose Automatic, Photos Only, Videos Only or Photos and Videos from View or Settings. Automatic follows the type of the file you open. The selection persists across launches.
-- Start decoding the initial file during window setup and size the first photo for the final Retina viewport.
+### Audio
+
+- Play local audio from a file, folder or M3U/M3U8 playlist in the justView window.
+- Search, hide and restore tracks, collect favourites and trim the active playlist. Neighbouring rows slide into position unless Reduce Motion is on.
+- Toggle favourites from the player or any queue row. Filled hearts mark favourites. Buttons and rows highlight under the pointer.
+- Keep visible neighbours in place on track changes. Show a static overview sampled across the recording when artwork is missing.
+- Default to Minimal for new users. Offer solid-colour Poster and two landscapes, Sunset and Перелесок. Remember each selection.
+
+### Video and playback controls
+
+- Play local MP4, MOV and M4V files, browse mixed folders and inspect video duration and dimensions.
+- Add floating playback controls with hover feedback, keyboard focus, a volume slider, speed selection and AirPlay. Use ← / → to seek 15 seconds and ⌘← / ⌘→ to browse files.
 - Move the video slider in sync with the display while playing. Pause updates when playback stops or controls hide.
 - Choose Stop at End, Repeat Video or Play Next Video beside the timeline or in Settings. The choice persists across launches.
 - Click or tap the video once to pause or resume, twice to toggle full screen without changing playback.
-- Add floating playback controls with hover feedback, keyboard focus, a volume slider, speed selection and AirPlay. Use ← / → to seek 15 seconds and ⌘← / ⌘→ to browse files.
 - In full screen, hide the cursor with the playback controls and use Esc to return to the window.
-- Play local MP4, MOV and M4V files, browse mixed folders and inspect video duration and dimensions.
+- Keep the selected playback speed when switching clips manually or automatically. Start each new viewing session at 1×.
+- Use Previous Video and Next Video or ⌥⌘← and ⌥⌘→ to switch clips, skip photos and wrap around the folder.
+- Keep videos paused on their first frame while browsing in either direction, including across photos, until playback resumes.
+- Highlight playback and volume sliders and the native AirPlay picker on hover in both players.
+
+### Images and browsing
+
+- Browse static SVG and SVGZ images alongside photos. Keep vector detail when zooming and printing.
+- Choose Automatic, Photos Only, Videos Only or Photos and Videos from View or Settings. Automatic follows the type of the file you open. The selection persists across launches.
+
+### Launch performance
+
+- Start decoding the initial file during window setup and size the first photo for the final Retina viewport.
 - Defer Settings and Info until needed, remove the fixed CLI delay and skip movies in photo prefetch.
+- Report missing file delivery, playback state and first-frame readiness when a benchmark launch stalls.
 
 ## 0.1.1 — 2026-12-15
 

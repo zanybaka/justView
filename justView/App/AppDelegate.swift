@@ -32,16 +32,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
 
-        let initialFiles = pendingOpenURLs.map(orderedFiles) ?? []
+        let launchURLs = pendingOpenURLs
+        let initialFiles = launchURLs.map(orderedFiles) ?? []
         pendingOpenURLs = nil
         let controller = MainWindowController(session: session, preferences: preferences, initialFiles: initialFiles)
         controller.onOpenURLs = { [weak self] urls in
             _ = self?.handleOpen(urls: urls)
         }
+        controller.chooseSource = { [weak self] kind in self?.chooseSource(kind) }
         controller.onMainWindowWillClose = { [weak self] in
             self?.terminateAll()
         }
         windowController = controller
+        if initialFiles.isEmpty, let url = launchURLs?.first, AudioSource.canOpen(url) {
+            controller.openAudio(url)
+        }
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -64,6 +69,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if !receivedLaunchServicesOpen {
             scheduleCommandLineOpenIfNeeded()
         }
+        if let marker = getenv("JUSTVIEW_TTFP_MARKER"), strcmp(marker, "1") == 0 {
+            diagnoseBenchmarkStall()
+        }
+    }
+
+    /// The benchmark launches a fresh process and normally quits on the first frame.
+    /// Report a missing open event separately from decoder or presentation failures.
+    private func diagnoseBenchmarkStall() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            let state = self.windowController?.firstFrameDiagnostics ?? "no-window"
+            fputs("justView.stalled pid=\(getpid()) open=\(self.receivedLaunchServicesOpen) \(state)\n", stderr)
+            fflush(stderr)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { NSApp.terminate(nil) }
     }
 
     /// Terminal / benchmark harness: `justView.app/Contents/MacOS/justView /path/to.jpg`
@@ -130,7 +150,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openFiles(_ files: [URL]) {
         let ordered = orderedFiles(files)
-        guard let first = ordered.first else { return }
+        guard let first = ordered.first else {
+            if let url = files.first, AudioSource.canOpen(url) {
+                windowController?.openAudio(url)
+                windowController?.window?.makeKeyAndOrderFront(nil)
+            }
+            return
+        }
+        windowController?.leaveAudio()
         if windowController?.window?.isKeyWindow != true { windowController?.showWindow(nil) }
         session.open(url: first, preferences: preferences, batchURLs: ordered)
     }
@@ -168,6 +195,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let openItem = NSMenuItem(title: "Open…", action: #selector(openDocument), keyEquivalent: "o")
         openItem.target = self
         fileMenu.addItem(openItem)
+        let folderItem = NSMenuItem(title: "Open Audio Folder…", action: #selector(openAudioFolder), keyEquivalent: "o")
+        folderItem.keyEquivalentModifierMask = [.command, .shift]
+        folderItem.target = self
+        fileMenu.addItem(folderItem)
+        let playlistItem = NSMenuItem(title: "Open Playlist…", action: #selector(openPlaylist), keyEquivalent: "p")
+        playlistItem.keyEquivalentModifierMask = [.command, .shift]
+        playlistItem.target = self
+        fileMenu.addItem(playlistItem)
         let printItem = NSMenuItem(title: "Print…", action: #selector(printDocument(_:)), keyEquivalent: "p")
         printItem.target = self
         fileMenu.addItem(printItem)
@@ -268,12 +303,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    @objc private func openDocument(_ sender: Any?) {
+    @objc private func openAudioFolder() { chooseSource(.folder) }
+    @objc private func openPlaylist() { chooseSource(.playlist) }
+    @objc private func openDocument(_ sender: Any?) { chooseSource(.file) }
+
+    private func chooseSource(_ kind: AudioOpenKind) {
         let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
+        panel.canChooseFiles = kind != .folder
+        panel.canChooseDirectories = kind == .folder
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = SupportedTypeRegistry.supportedUTTypeSet.map { $0 }
+        if kind == .file { panel.allowedContentTypes = Array(SupportedTypeRegistry.supportedUTTypeSet) }
+        if kind == .playlist { panel.allowedContentTypes = [UTType(filenameExtension: "m3u")].compactMap { $0 } }
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             DispatchQueue.main.async {
@@ -291,12 +331,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = "Keyboard shortcuts"
         alert.informativeText = """
         ⌘← / ⌘→ — previous / next file · photos also accept ← / →
+        Audio: ⇧⌘O — folder · ⇧⌘P — playlist · L — list · ↑ ↓ and Return — choose a track
+        Audio: Space — play / pause · ← / → — seek 15 seconds · ⌘← / ⌘→ — skip
         Video: Space — play / pause · ← / → — seek 15 seconds
         ⌥⌘← / ⌥⌘→ — previous / next video, skipping photos
         Click or tap the video once — play / pause · twice — full screen
         ↑ / ↓ — volume · M — mute
         Tab — focus controls · arrows — navigate · Enter — activate · Esc — leave controls
-        ⌫ — move current file to Trash (no confirmation)
+        ⌫ — move current photo or video to Trash (no confirmation)
         ⌘O — open file · ⌘P — print
         ⌘ + / ⌘ − — zoom in / out
         ⌘0 — actual size · ⌘9 — zoom to fit

@@ -790,7 +790,7 @@ final class VideoTests: XCTestCase {
         XCTAssertGreaterThan(video.player.rate, 0)
     }
 
-    /// This test changes Spaces and requires a foreground desktop with the pointer over the movie.
+    /// This opt-in test changes Spaces and requires a foreground desktop.
     func testFullScreenPlaybackOnDesktop() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["JV_FULLSCREEN_TEST"] == "1")
         let url = try folder().appendingPathComponent("clip.mp4")
@@ -807,6 +807,16 @@ final class VideoTests: XCTestCase {
         let video = try XCTUnwrap(viewer.videoView)
         try await waitUntil { video.controls != nil && video.player.rate > 0 }
         let bar = try XCTUnwrap(video.controls)
+        // A pointer over the transport intentionally prevents auto-hide. Place it
+        // over the picture and restore it unless the user moved it during the test.
+        let original = try XCTUnwrap(CGEvent(source: nil)?.location)
+        let screen = try XCTUnwrap(window.screen)
+        let desktop = try XCTUnwrap(NSScreen.screens.first)
+        let center = CGPoint(x: screen.frame.midX, y: desktop.frame.maxY - screen.frame.midY)
+        CGWarpMouseCursorPosition(center)
+        defer {
+            if CGEvent(source: nil)?.location == center { CGWarpMouseCursorPosition(original) }
+        }
         let entered = expectation(forNotification: NSWindow.didEnterFullScreenNotification, object: window)
         func clickVideo(twice: Bool) throws {
             let point = video.convert(NSPoint(x: video.bounds.midX, y: video.bounds.midY), to: nil)

@@ -7,7 +7,7 @@
 - Verify: `xcodebuild -scheme justView -destination 'platform=macOS' test CODE_SIGNING_ALLOWED=NO`
 - Benchmark build logs `justView.didDisplay <ms>\t<path>` to stderr at first paint.
 - **Cold TTFP (time to first paint):** `./scripts/benchmark-ttfp.sh` (updates `docs/benchmarks.md`).
-- **TTFP harness env:** `JUSTVIEW_TTFP_MARKER=1` on Release binary is for scripts only (auto-quits after first paint).
+- **TTFP harness env:** `JUSTVIEW_TTFP_MARKER=1` on Release binary is for scripts only. It quits after first paint. If the main loop is responsive after 2 seconds, a stalled run writes a diagnostic to stderr. The benchmark still fails at 10 seconds. An instance that has not painted exits after 12 seconds. Regular launches do not schedule these timers.
 - **Sparkle:** main `justView` links Sparkle 2.x; Benchmark does not. Updates are verified with the EdDSA key in `SUPublicEDKey`; the private key stays in the maintainer’s keychain.
 - Without a valid `SUPublicEDKey` the app hides all update UI and never starts Sparkle.
 - **RAW:** the first paint uses the embedded preview when it is at least as large as the window; otherwise the file is developed, which is slow. Full resolution always develops the file. Not tested against real camera files.
@@ -17,6 +17,10 @@
 - **Signing secret:** export the Sparkle EdDSA private key (`generate_keys -x <file>`) and add the exported file contents as repository secret `SPARKLE_PRIVATE_KEY` (Settings → Secrets and variables → Actions). The private key is never committed; `SUPublicEDKey` in `Info.plist` remains public.
 - **Manual release fallback:** bump the versions, `./scripts/release-local.sh <version>`, sign the zip with `sign_update`, `gh release create v<version> dist/justView-<version>-macos-arm64.zip`, then `python3 scripts/update-appcast.py --appcast appcast.xml --version <version> --build <build> --url <release-zip-url> --signature <edSignature> --length <bytes>`.
 - **Instruments:** not run in CI — manual checklist below.
+
+## Audio regression
+
+See [audio checks](docs/audio.md) for the pre-audio reference, fixtures and launch measurements. Use the same tag for photos and movies. The audio tests generate silent files locally.
 
 ## Video and photo regression
 

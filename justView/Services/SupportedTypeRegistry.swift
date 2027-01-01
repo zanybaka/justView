@@ -30,7 +30,12 @@ enum SupportedTypeRegistry {
         "mov": "com.apple.quicktime-movie",
         "m4v": "com.apple.m4v-video",
     ]
-    static let supportedUTIs = imageUTIs + movieTypes.values.sorted()
+    static let audioUTIs = [
+        "public.mp3", "com.apple.m4a-audio", "public.aac-audio", "org.xiph.flac",
+        "public.aiff-audio", "com.microsoft.waveform-audio", "com.apple.coreaudio-format",
+        "public.m3u-playlist",
+    ]
+    static let supportedUTIs = imageUTIs + movieTypes.values.sorted() + audioUTIs
 
     static func isSVG(url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()

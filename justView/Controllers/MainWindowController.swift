@@ -4,10 +4,20 @@ import AppKit
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     var onMainWindowWillClose: (() -> Void)?
     var onOpenURLs: (([URL]) -> Void)?
+    var chooseSource: ((AudioOpenKind) -> Void)?
+    private(set) var audioView: AudioView?
+    private var savedFrame: NSRect?
     private let session: SessionController
     private let preferences: Preferences
     private let viewerView: ViewerView
     private var sessionObservation: NSObjectProtocol?
+
+    var firstFrameDiagnostics: String {
+        if audioView != nil { return "route=audio" }
+        let route = session.currentURL == nil ? "empty" : (session.isVideo ? "video" : "image")
+        let detail = viewerView.videoView?.firstFrameDiagnostics ?? "no-player"
+        return "route=\(route) error=\(session.errorMessage != nil) \(detail)"
+    }
 
     init(session: SessionController, preferences: Preferences, initialFiles: [URL] = []) {
         self.session = session
@@ -69,9 +79,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     override func showWindow(_ sender: Any?) {
-        maximizeToVisibleFrame()
+        if audioView == nil { maximizeToVisibleFrame() }
         super.showWindow(sender)
-        window?.makeFirstResponder(viewerView)
+        window?.makeFirstResponder(audioView ?? (viewerView as NSView))
     }
 
     /// Maximized to the screen work area (menu bar and Dock excluded); not macOS Full Screen.
@@ -82,7 +92,42 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.setFrame(visible, display: window.isVisible)
     }
 
+    func openAudio(_ url: URL) {
+        guard let window else { return }
+        if audioView == nil {
+            session.leaveForAudio()
+            let audio = AudioView()
+            audio.onOpenURLs = onOpenURLs
+            audio.chooseSource = chooseSource
+            audioView = audio
+            window.contentView = audio
+            window.minSize = NSSize(width: 825, height: 550)
+            if !window.styleMask.contains(.fullScreen), let visible = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame {
+                savedFrame = window.frame
+                let size = NSSize(width: min(1120, visible.width), height: min(700, visible.height))
+                window.setFrame(NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
+                                       width: size.width, height: size.height), display: false)
+            }
+        }
+        audioView?.open(url)
+        window.makeFirstResponder(audioView)
+    }
+
+    func leaveAudio() {
+        guard let audioView, let window else { return }
+        audioView.close()
+        self.audioView = nil
+        window.contentView = viewerView
+        window.minSize = NSSize(width: 320, height: 240)
+        if let savedFrame, !window.styleMask.contains(.fullScreen) {
+            window.setFrame(savedFrame, display: false)
+        }
+        savedFrame = nil
+        window.makeFirstResponder(viewerView)
+    }
+
     private func syncTitle() {
+        guard audioView == nil else { return }
         guard let url = session.currentURL else {
             window?.representedURL = nil
             window?.title = Self.titleWithoutDocument
@@ -106,7 +151,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        window?.makeFirstResponder(viewerView)
+        window?.makeFirstResponder(audioView ?? (viewerView as NSView))
         viewerView.videoView?.showControls()
     }
 
@@ -123,10 +168,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidResize(_ notification: Notification) {
-        viewerView.windowDidResize()
+        if audioView == nil { viewerView.windowDidResize() }
     }
 
     func windowWillClose(_ notification: Notification) {
+        audioView?.close()
         viewerView.stopVideo()
         onMainWindowWillClose?()
     }

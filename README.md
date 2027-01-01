@@ -1,6 +1,6 @@
 # justView
 
-Fast native macOS photo and video viewer (Apple Silicon, macOS 15+).
+Fast native macOS photo and video viewer with a local audio player (Apple Silicon, macOS 15+).
 
 <p align="center">
   <img src="docs/images/window-empty-dark.png" width="560" alt="justView empty window, dark mode — drop a file or press ⌘O">
@@ -8,17 +8,31 @@ Fast native macOS photo and video viewer (Apple Silicon, macOS 15+).
 
 ## How to use
 
-1. **Open a photo or video** — double-click a file in Finder (after justView is the default app), drag a file onto the window, use **File → Open…** (⌘O), or launch with a file from Terminal.
+1. **Open a photo, video or audio file** — double-click a file in Finder (after justView is the default app), drag a file onto the window, use **File → Open…** (⌘O), or launch with a file from Terminal.
 2. **Browse the folder** — **⌘←** and **⌘→** switch files in the selected mode. Photos also accept **←** and **→**.
 3. **Zoom a photo** — **⌘+** / **⌘−**, pinch on a trackpad, or the mouse scroll wheel. **⌘0** is actual size; **⌘9** fits the image to the window.
 4. **Info** — press **i** (Russian: **ш**) or **View → Show Info**; **Esc** closes Info when it has focus.
 5. **Full screen** — press **Esc** to leave full screen without closing the viewer. To enter, press **f** (Russian: **а**) or **View → Enter Full Screen** (⌃⌘F).
 6. **Print** — **⌘P** or **File → Print…** (when a photo is open).
 7. **Settings** — **justView → Settings…** (⌘,); **Esc** closes the window.
-8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous file in the folder.
+8. **Move to Trash** — **⌫** (Backspace) removes the current photo or video immediately (no confirmation); the viewer shows the next or previous file in the folder.
 9. **Quit** — **⌘Q**, **Esc** in windowed mode outside the controls and Info, or close the viewer window.
 
 Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, SVG and SVGZ. The viewer displays SVG and SVGZ as static vector images. Zoom in to read small text and drag to pan.
+
+## Local audio
+
+Use **File → Open…** (⌘O), Finder's **Open With** or drag a track into the window. Playback starts on that track and the list shows its neighbours. Choose **Open Audio Folder…** (⇧⌘O) to start from the first audio file in Finder name order, or **Open Playlist…** (⇧⌘P) to follow a local M3U or M3U8. Folder playback stays at one level. Supported extensions are MP3, M4A, AAC, WAV, AIFF, AIF, FLAC and CAF. Playback depends on the system codec.
+
+- Use the half-filled circle to switch styles. **Minimal** follows the system appearance and is the default for new users. **Poster** picks a solid background colour from the artwork. Both show a still overview of the recording when a track has no cover.
+- **Sunset** and **Перелесок** replace the cover with mountains or a birch grove. Your choice is saved. **L** shows or hides the queue and **F** toggles full screen.
+- In both players, pointing at a time or volume slider previews the position. AirPlay highlights on hover and opens the system output picker.
+- **Space** pauses or resumes. **←** and **→** seek 15 seconds. **⌘←** and **⌘→** change tracks. **↑**, **↓** and **Return** pick a track. **⌘F** searches the list.
+- The eye hides a track until you open a new source. Use **Hidden** to restore it. The trash button asks before moving a file to the macOS Trash.
+- In a playlist, minus removes one occurrence from the current queue. **⌘Z** undoes the last list edit. The original playlist stays unchanged.
+- Click the heart in the player or on any row to add or remove a favourite. A filled pink heart marks a saved entry. **Open → Favourites** plays the selection for the current source. Switch back from the same menu.
+
+Photo and movie browsing skips audio in every browsing mode. [Audio implementation and checks](docs/audio.md).
 
 ## Folder browsing
 

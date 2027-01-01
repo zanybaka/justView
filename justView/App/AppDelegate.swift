@@ -7,11 +7,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let openLog = Logger(subsystem: "com.zanybaka.justView", category: "open")
 
     private var windowController: MainWindowController?
-    let preferences = Preferences()
+    let preferences: Preferences
     lazy var session = SessionController(preferences: preferences)
     private var pendingOpenURLs: [URL]?
     private var receivedLaunchServicesOpen = false
     private(set) var softwareUpdater: SoftwareUpdating = NoopSoftwareUpdater()
+
+    init(preferences: Preferences = Preferences()) {
+        self.preferences = preferences
+        super.init()
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -20,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         preferences.appearance.apply()
-        PreferencesWindowController.shared.bind(preferences: preferences)
         #if !JUSTVIEW_NO_SPARKLE
         if UpdateConfiguration.isConfigured {
             softwareUpdater = SparkleSoftwareUpdater(preferences: preferences)
@@ -28,7 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
 
-        let controller = MainWindowController(session: session, preferences: preferences)
+        let initialFiles = pendingOpenURLs.map(orderedFiles) ?? []
+        pendingOpenURLs = nil
+        let controller = MainWindowController(session: session, preferences: preferences, initialFiles: initialFiles)
         controller.onOpenURLs = { [weak self] urls in
             _ = self?.handleOpen(urls: urls)
         }
@@ -44,16 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            self.preferences.appearance.apply()
-            self.softwareUpdater.preferencesDidChange()
-            self.session.preferencesDidChange(self.preferences)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.preferences.appearance.apply()
+                self.softwareUpdater.preferencesDidChange()
+                self.session.preferencesDidChange(self.preferences)
+            }
         }
 
         if let pending = pendingOpenURLs {
             pendingOpenURLs = nil
             openFiles(pending)
-        } else {
+        } else if !receivedLaunchServicesOpen {
             scheduleCommandLineOpenIfNeeded()
         }
     }
@@ -61,15 +69,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Terminal / benchmark harness: `justView.app/Contents/MacOS/justView /path/to.jpg`
     /// Deferred so Finder/`open -a` delegate path does not open twice.
     private func scheduleCommandLineOpenIfNeeded() {
-        let urls = commandLineImageURLs()
+        let urls = commandLineFileURLs()
         guard !urls.isEmpty else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self, !self.receivedLaunchServicesOpen else { return }
             _ = self.handleOpen(urls: urls)
         }
     }
 
-    private func commandLineImageURLs() -> [URL] {
+    private func commandLineFileURLs() -> [URL] {
         CommandLine.arguments.dropFirst().compactMap { arg -> URL? in
             guard !arg.hasPrefix("-") else { return nil }
             let url = URL(fileURLWithPath: arg)
@@ -114,21 +122,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func openFiles(_ files: [URL]) {
-        let openable = SupportedTypeRegistry.sanitizedOpenableURLs(files)
-        let ordered = openable.sorted { a, b in
+    private func orderedFiles(_ files: [URL]) -> [URL] {
+        SupportedTypeRegistry.sanitizedOpenableURLs(files).sorted { a, b in
             preferences.nameSortOrder.compare(a.lastPathComponent, b.lastPathComponent) == .orderedAscending
-        }
-        guard let first = ordered.first else { return }
-        windowController?.showWindow(nil)
-        DispatchQueue.main.async {
-            self.session.open(url: first, preferences: self.preferences, batchURLs: ordered)
         }
     }
 
+    private func openFiles(_ files: [URL]) {
+        let ordered = orderedFiles(files)
+        guard let first = ordered.first else { return }
+        if windowController?.window?.isKeyWindow != true { windowController?.showWindow(nil) }
+        session.open(url: first, preferences: preferences, batchURLs: ordered)
+    }
+
     private func terminateAll() {
-        PreferencesWindowController.shared.close()
-        InfoPanelController.shared.closePanel()
         for window in NSApp.windows {
             window.orderOut(nil)
         }
@@ -169,6 +176,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(viewMenuItem)
         let viewMenu = NSMenu(title: "View")
         viewMenuItem.submenu = viewMenu
+        let browsing = viewMenu.addItem(withTitle: "Browse Folder", action: nil, keyEquivalent: "")
+        browsing.submenu = makeBrowsingMenu()
+        viewMenu.addItem(.separator())
         addViewItem("Zoom In", action: #selector(ViewerView.zoomIn(_:)), key: "+", to: viewMenu)
         addViewItem("Zoom Out", action: #selector(ViewerView.zoomOut(_:)), key: "-", to: viewMenu)
         addViewItem("Actual Size", action: #selector(ViewerView.actualSize(_:)), key: "0", to: viewMenu)
@@ -216,6 +226,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.windowsMenu = windowMenu
     }
 
+    func makeBrowsingMenu() -> NSMenu {
+        let menu = NSMenu(title: "Browse Folder")
+        for mode in FolderBrowsingMode.allCases {
+            let item = menu.addItem(withTitle: mode.title, action: #selector(changeBrowsingMode(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode.rawValue
+        }
+        return menu
+    }
+
+    @objc private func changeBrowsingMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = FolderBrowsingMode(rawValue: raw) else { return }
+        preferences.folderBrowsingMode = mode
+    }
+
     @objc private func checkForUpdates() {
         softwareUpdater.checkForUpdates()
     }
@@ -230,6 +255,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(changeBrowsingMode(_:)) {
+            menuItem.state = menuItem.representedObject as? String == preferences.folderBrowsingMode.rawValue ? .on : .off
+            return true
+        }
         if menuItem.action == #selector(printDocument(_:)) {
             return session.printableImage() != nil
         }
@@ -261,13 +290,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = "Keyboard shortcuts"
         alert.informativeText = """
-        ← / → — previous / next image
+        ⌘← / ⌘→ — previous / next file · photos also accept ← / →
+        Video: Space — play / pause · ← / → — seek 15 seconds
+        ⌥⌘← / ⌥⌘→ — previous / next video, skipping photos
+        Click or tap the video once — play / pause · twice — full screen
+        ↑ / ↓ — volume · M — mute
+        Tab — focus controls · arrows — navigate · Enter — activate · Esc — leave controls
         ⌫ — move current file to Trash (no confirmation)
         ⌘O — open file · ⌘P — print
         ⌘ + / ⌘ − — zoom in / out
         ⌘0 — actual size · ⌘9 — zoom to fit
         i or ш — info panel · f or а — full screen (any layout)
-        Esc — close Info, else close the window (quit) · Settings Esc closes Settings
+        Esc — exit full screen · in a window, dismiss Info or controls before quitting
         ⌘, — settings · ⌃⌘F — full screen
         Scroll wheel — zoom (mouse) or pan (trackpad)
         """

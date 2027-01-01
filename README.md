@@ -1,6 +1,6 @@
 # justView
 
-Fast native macOS image viewer (Apple Silicon, macOS 15+).
+Fast native macOS photo and video viewer (Apple Silicon, macOS 15+).
 
 <p align="center">
   <img src="docs/images/window-empty-dark.png" width="560" alt="justView empty window, dark mode — drop a file or press ⌘O">
@@ -8,21 +8,101 @@ Fast native macOS image viewer (Apple Silicon, macOS 15+).
 
 ## How to use
 
-1. **Open a photo** — double-click an image in Finder (after justView is the default app), drag a file onto the window, use **File → Open…** (⌘O), or launch with a file from Terminal.
-2. **Browse the folder** — **←** and **→** move to the previous or next image in the same folder.
-3. **Zoom** — **⌘+** / **⌘−**, pinch on a trackpad, or the mouse scroll wheel. **⌘0** is actual size; **⌘9** fits the image to the window.
-4. **Info** — press **i** (Russian: **ш**) or **View → Show Info**; **Esc** closes Info (a second **Esc** closes the window).
-5. **Full screen** — press **f** (Russian: **а**) or **View → Enter Full Screen** (⌃⌘F).
+1. **Open a photo or video** — double-click a file in Finder (after justView is the default app), drag a file onto the window, use **File → Open…** (⌘O), or launch with a file from Terminal.
+2. **Browse the folder** — **⌘←** and **⌘→** switch files in the selected mode. Photos also accept **←** and **→**.
+3. **Zoom a photo** — **⌘+** / **⌘−**, pinch on a trackpad, or the mouse scroll wheel. **⌘0** is actual size; **⌘9** fits the image to the window.
+4. **Info** — press **i** (Russian: **ш**) or **View → Show Info**; **Esc** closes Info when it has focus.
+5. **Full screen** — press **Esc** to leave full screen without closing the viewer. To enter, press **f** (Russian: **а**) or **View → Enter Full Screen** (⌃⌘F).
 6. **Print** — **⌘P** or **File → Print…** (when a photo is open).
 7. **Settings** — **justView → Settings…** (⌘,); **Esc** closes the window.
-8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous image in the folder.
-9. **Quit** — **⌘Q**, **Esc** in the viewer, or close the viewer window.
+8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous file in the folder.
+9. **Quit** — **⌘Q**, **Esc** in windowed mode outside the controls and Info, or close the viewer window.
 
-Supported formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, and more (see Settings → default viewer).
+Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, and more (see Settings → default viewer).
+
+## Folder browsing
+
+Choose **View → Browse Folder** or **Settings → Viewing → Browse folder**.
+justView remembers your choice across launches.
+
+| Mode | Files shown when browsing |
+| --- | --- |
+| Automatic (default) | Open a photo to browse photos, or a video to browse videos. Opening another file from Finder, Open or a drop starts a new selection. |
+| Photos Only | Pictures, including GIFs |
+| Videos Only | MP4, MOV and M4V files |
+| Photos and Videos | All supported files in folder order |
+
+Switching modes keeps the current file open and preserves playback. An explicitly
+opened file outside the selected mode stays visible until you move to a matching
+file. If there are no matches, the arrows keep you on the current file.
+Manual navigation wraps within the selected mode. In Automatic, switching back
+from another mode restores the type of the file you originally opened.
+
+## Video
+
+Local MP4, MOV and M4V files start playing as soon as you open them.
+Codec support depends on macOS and the hardware. H.264 and HEVC are the primary
+formats. Use Finder → Open With for movies. The default-viewer button still
+changes only JPEG, PNG and HEIC associations.
+
+Click the video once to pause or resume. Playback waits for the macOS double-click
+interval so that a double-click can switch full screen without interrupting the
+movie. Space and the play button respond immediately. With Tap to Click enabled,
+one-finger taps work like clicks. Two-finger Smart Zoom also switches full screen.
+Buttons and the timeline keep their own actions.
+During playback the slider follows the player clock at the display refresh
+rate. Drag the slider to seek, including while paused.
+
+Use **Previous Video** and **Next Video** on either side of the 15-second
+buttons to skip photos and play another clip. These buttons wrap around the
+folder and are disabled when the current browsing mode has no other video.
+
+Pause a video to browse first frames. Each video you reach manually stays
+paused, even after browsing through photos in either direction. Press
+**Space** or click Play to resume at the selected speed. From then on,
+the next clip starts immediately.
+Opening a file directly or using **Play Next Video** starts playback too.
+
+Use the round menu button beside the timeline (above playback in narrow windows) or **Settings → Viewing → When
+a video ends**. Its icon shows the current mode. justView remembers the choice
+for all videos across launches.
+
+- **Stop at End** (default) leaves the last frame visible. Click to replay.
+- **Repeat Video** plays the same movie again at the selected speed.
+- **Play Next Video** follows the folder sort order, skips photos and stops at
+  the last video. The folder mode must include videos for automatic advance.
+
+| Key | Action |
+| --- | --- |
+| Space | Pause, resume or replay from the end |
+| ← / → or Shift + ← / → | Seek 15 seconds backward or forward, including while paused |
+| ↑ / ↓ | Adjust player volume |
+| M | Mute or unmute |
+| ⌘← / ⌘→ | Previous or next file in the selected browsing mode |
+| ⌥⌘← / ⌥⌘→ | Previous or next video, skipping photos |
+| Tab / Shift + Tab | Focus play or the timeline, then cycle through the controls |
+| ← / → with controls focused | Select the previous or next control |
+| Enter / Space with controls focused | Activate the selection |
+| ↑ / ↓ on the timeline | Seek forward or backward 15 seconds |
+| ↑ / ↓ on the speaker | Adjust volume by 5% |
+| Esc in full screen | Exit full screen even when the controls have focus |
+| Esc with controls focused in a window | Return to playback shortcuts |
+| I / F / Esc | Info, full screen, close |
+
+Move the pointer to reveal the round buttons. Hover over the speaker for the
+volume slider. Click the speed button for 0.5× to 2× playback or the AirPlay
+button to pick a compatible output. The blue ring marks the keyboard selection.
+Controls stay visible when paused, focused, hovered or choosing a route.
+During playback they hide after three seconds of inactivity. In full screen the cursor hides with them. Move the pointer to bring both back.
+
+Playback speed, volume and mute carry over when you switch videos manually or
+use **Play Next Video**, even if you browse photos in between. Each new
+viewing session starts at 1×. **Backspace immediately moves
+the selected photo or video to Trash.**
 
 ## Folder access
 
-To browse with **←** and **→**, justView lists the folder of the opened photo. For Desktop, Documents, Downloads, iCloud Drive, external and network drives macOS asks for permission first. If you decline, the photo still opens, but only that one file is shown. To allow it later, use **System Settings → Privacy & Security → Files and Folders**. Because the app is unsigned, macOS may ask again after an update.
+To browse with **⌘←** and **⌘→**, justView lists the folder of the opened file. For Desktop, Documents, Downloads, iCloud Drive, external and network drives macOS asks for permission first. If you decline, the selected file still opens, but only that one file is shown. To allow it later, use **System Settings → Privacy & Security → Files and Folders**. Because the app is unsigned, macOS may ask again after an update.
 
 ## Install (unsigned build)
 

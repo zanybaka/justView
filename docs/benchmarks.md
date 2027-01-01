@@ -27,3 +27,5 @@ Benchmark target also supports CLI open: `justView Benchmark.app/Contents/MacOS/
 - `decodeDisplay` / `decodeFull` each perform **one** `CGImageSourceCreateWithURL` (open-count hook).
 - Embedded `sourcePixelWidth` avoids extra `metadata()` on the full-upgrade hot path.
 - Wall-clock budget smoke on 512² PNG (not a substitute for cold-start table above).
+
+See [video regression results](video.md) for the separate LaunchServices comparison.

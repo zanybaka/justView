@@ -2,10 +2,18 @@ import AppKit
 
 @MainActor
 final class InfoPanelController: NSWindowController, NSWindowDelegate {
-    static let shared = InfoPanelController()
+    // Reading visibility during a file change must never construct a second window.
+    private(set) static var existing: InfoPanelController?
+    static var shared: InfoPanelController {
+        if let existing { return existing }
+        let controller = InfoPanelController()
+        existing = controller
+        return controller
+    }
 
     private let contentView = InfoPanelContentView()
     private var lastFrameOrigin: CGPoint?
+    private var metadataTask: Task<Void, Never>?
     private var currentURL: URL?
 
     var isVisible: Bool { window?.isVisible == true }
@@ -44,13 +52,14 @@ final class InfoPanelController: NSWindowController, NSWindowDelegate {
     }
 
     func closePanel() {
+        metadataTask?.cancel()
         window?.orderOut(nil)
     }
 
     func toggle(for url: URL?) {
         guard let url else { return }
         if window?.isVisible == true {
-            window?.orderOut(nil)
+            closePanel()
             return
         }
         present(url: url)
@@ -65,6 +74,14 @@ final class InfoPanelController: NSWindowController, NSWindowDelegate {
         currentURL = url
         let snapshot = ImageInfoLoader.load(url: url)
         contentView.apply(snapshot: snapshot)
+        metadataTask?.cancel()
+        if SupportedTypeRegistry.isVideo(url: url) {
+            metadataTask = Task { [weak self] in
+                let details = await VideoInfoLoader.load(snapshot)
+                guard !Task.isCancelled, self?.currentURL == url else { return }
+                self?.contentView.apply(snapshot: details)
+            }
+        }
         window?.representedURL = url
         window?.title = "Info"
         showWindow(nil)
@@ -82,6 +99,7 @@ final class InfoPanelController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        metadataTask?.cancel()
         if let window {
             lastFrameOrigin = window.frame.origin
         }

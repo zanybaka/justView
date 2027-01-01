@@ -9,7 +9,7 @@ final class PreferencesWindowController: NSWindowController {
 
     private init() {
         let window = EscClosableWindow(
-            contentRect: NSRect(x: 0, y: 0, width: UtilityWindowMetrics.defaultWidth, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: UtilityWindowMetrics.defaultWidth, height: 600),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false

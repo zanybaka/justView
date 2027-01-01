@@ -44,10 +44,13 @@ final class InfoPanelContentView: NSView {
             if let byteSize = snapshot.byteSize {
                 group.addRow(label: "Size", value: ImageInfoLoader.formatByteCount(byteSize))
             }
+            if let duration = snapshot.duration {
+                group.addRow(label: "Duration", value: duration, monospacedDigits: true)
+            }
             if let dimensions = snapshot.dimensionLine {
                 group.addRow(label: "Dimensions", value: dimensions, monospacedDigits: true)
                 let mp = megapixels(width: snapshot.pixelWidth, height: snapshot.pixelHeight)
-                if let mp {
+                if snapshot.duration == nil, let mp {
                     group.addRow(label: "Resolution", value: mp)
                 }
             }

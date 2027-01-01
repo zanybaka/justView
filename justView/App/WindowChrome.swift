@@ -99,15 +99,16 @@ enum ViewerKeyboardShortcuts {
     }
 
     enum EscapeAction: Equatable {
+        case exitFullScreen
         case closeInfo
         case closeWindow
         case passThrough
     }
 
-    /// Esc closes Info first; otherwise it closes the main window like ⌘Q, unless a sheet is attached.
-    static func escapeAction(infoVisible: Bool, sheetAttached: Bool) -> EscapeAction {
-        if infoVisible { return .closeInfo }
+    static func escapeAction(infoVisible: Bool, sheetAttached: Bool, fullScreen: Bool = false) -> EscapeAction {
         if sheetAttached { return .passThrough }
+        if fullScreen { return .exitFullScreen }
+        if infoVisible { return .closeInfo }
         return .closeWindow
     }
 }

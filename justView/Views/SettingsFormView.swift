@@ -11,6 +11,8 @@ final class SettingsFormView: NSView {
     private let appearancePopUp = NSPopUpButton()
     private let preloadPopUp = NSPopUpButton()
     private let sortPopUp = NSPopUpButton()
+    private let browsingPopUp = NSPopUpButton()
+    private let endModePopUp = NSPopUpButton()
     private let sparkleSwitch = NSButton()
     private let defaultViewerButton = NSButton()
 
@@ -20,6 +22,10 @@ final class SettingsFormView: NSView {
         configureControls()
         buildForm()
         reloadFromPreferences()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshBrowsingMode),
+                                               name: .folderBrowsingModeChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshEndMode),
+                                               name: .videoEndModeChanged, object: nil)
     }
 
     @available(*, unavailable)
@@ -28,10 +34,32 @@ final class SettingsFormView: NSView {
     }
 
     func reloadFromPreferences() {
+        refreshBrowsingMode()
+        refreshEndMode()
         appearancePopUp.selectItem(at: AppearancePreference.allCases.firstIndex(of: preferences.appearance) ?? 0)
         preloadPopUp.selectItem(at: PreloadingMode.allCases.firstIndex(of: preferences.preloadingMode) ?? 0)
         sortPopUp.selectItem(at: preferences.nameSortOrder == .finder ? 0 : 1)
         sparkleSwitch.state = preferences.sparkleAutoCheck ? .on : .off
+    }
+
+    @objc private func refreshBrowsingMode() {
+        browsingPopUp.selectItem(withTitle: preferences.folderBrowsingMode.title)
+    }
+
+    @objc private func changeBrowsingMode() {
+        let index = browsingPopUp.indexOfSelectedItem
+        guard FolderBrowsingMode.allCases.indices.contains(index) else { return }
+        preferences.folderBrowsingMode = FolderBrowsingMode.allCases[index]
+    }
+
+    @objc private func refreshEndMode() {
+        endModePopUp.selectItem(withTitle: preferences.videoEndMode.title)
+    }
+
+    @objc private func changeEndMode() {
+        let index = endModePopUp.indexOfSelectedItem
+        guard VideoEndMode.allCases.indices.contains(index) else { return }
+        preferences.videoEndMode = VideoEndMode.allCases[index]
     }
 
     private func configureControls() {
@@ -44,7 +72,15 @@ final class SettingsFormView: NSView {
         sortPopUp.addItem(withTitle: NameSortOrder.finder.settingsTitle)
         sortPopUp.addItem(withTitle: NameSortOrder.strict.settingsTitle)
 
-        [appearancePopUp, preloadPopUp, sortPopUp].forEach { popup in
+        browsingPopUp.addItems(withTitles: FolderBrowsingMode.allCases.map(\.title))
+        browsingPopUp.target = self
+        browsingPopUp.action = #selector(changeBrowsingMode)
+        browsingPopUp.setAccessibilityLabel("Browse folder")
+        endModePopUp.addItems(withTitles: VideoEndMode.allCases.map(\.title))
+        endModePopUp.target = self
+        endModePopUp.action = #selector(changeEndMode)
+        endModePopUp.setAccessibilityLabel("When a video ends")
+        [appearancePopUp, preloadPopUp, sortPopUp, browsingPopUp, endModePopUp].forEach { popup in
             popup.controlSize = .regular
             popup.translatesAutoresizingMaskIntoConstraints = false
             popup.widthAnchor.constraint(equalToConstant: FormChrome.controlColumnWidth).isActive = true
@@ -71,7 +107,7 @@ final class SettingsFormView: NSView {
     }
 
     private func buildForm() {
-        let sectionStack = FormChrome.makeSectionForm(in: self, scrollable: false)
+        let sectionStack = FormChrome.makeSectionForm(in: self, scrollable: true)
 
         addSection(to: sectionStack, title: "Appearance") {
             $0.addRow(
@@ -83,6 +119,12 @@ final class SettingsFormView: NSView {
 
         addSection(to: sectionStack, title: "Viewing") {
             $0.addRow(
+                title: "Browse folder",
+                detail: "Automatic follows the first file you open. Photos stay with photos and videos with videos.",
+                control: browsingPopUp
+            )
+            $0.addSeparator()
+            $0.addRow(
                 title: "Prefetch neighboring photos",
                 detail: "Preload nearby images in the folder. Faster navigation uses more memory.",
                 control: preloadPopUp
@@ -92,6 +134,12 @@ final class SettingsFormView: NSView {
                 title: "Sort order in folder",
                 detail: "Order used when moving between files with the arrow keys.",
                 control: sortPopUp
+            )
+            $0.addSeparator()
+            $0.addRow(
+                title: "When a video ends",
+                detail: "Play Next Video skips photos and stops after the last video in the folder.",
+                control: endModePopUp
             )
         }
 

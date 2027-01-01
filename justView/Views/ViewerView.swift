@@ -5,6 +5,11 @@ import QuartzCore
 final class ViewerView: NSView {
     var onOpenURLs: (([URL]) -> Void)?
     private let session: SessionController
+    private(set) var videoView: VideoView?
+    private var videoVolume: Float = 1
+    private var videoMuted = false
+    private var videoPlaybackRate: Float = 1
+    private var videoPausedWhileBrowsing = false
     private let imageLayer = CALayer()
     private let gifPlayer = AnimatedGIFPlayer()
     private var tiledLayer: ImageTiledLayer?
@@ -38,8 +43,18 @@ final class ViewerView: NSView {
                 forName: .sessionDidChangeCurrentURL,
                 object: session,
                 queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor in self?.redraw() }
+            ) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if notification.userInfo?[SessionController.manualNavigationKey] as? Bool != true {
+                        self.videoPausedWhileBrowsing = false
+                    } else if let video = self.videoView {
+                        // Photos have no player, so they leave the last playback state intact.
+                        self.videoPausedWhileBrowsing = video.player.timeControlStatus == .paused
+                    }
+                    self.stopVideo()
+                    self.redraw()
+                }
             },
             NotificationCenter.default.addObserver(
                 forName: .sessionDidUpdateDisplay,
@@ -69,6 +84,7 @@ final class ViewerView: NSView {
         if session.errorMessage != nil {
             return "Image viewer, cannot display file"
         }
+        if session.isVideo { return "Video viewer" }
         if session.displayedImage != nil {
             return "Image viewer"
         }
@@ -102,6 +118,27 @@ final class ViewerView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if ViewerKeyboardShortcuts.isEscapeKey(event) {
+            // A held Escape must not close the window as the transition ends.
+            guard !event.isARepeat else { return }
+            switch ViewerKeyboardShortcuts.escapeAction(
+                infoVisible: InfoPanelController.existing?.isVisible == true,
+                sheetAttached: window?.attachedSheet != nil,
+                fullScreen: window?.styleMask.contains(.fullScreen) == true
+            ) {
+            case .exitFullScreen:
+                videoView?.controls?.clearFocus()
+                window?.toggleFullScreen(nil)
+            case .closeInfo:
+                InfoPanelController.existing?.closePanel()
+            case .closeWindow:
+                if videoView?.handleKey(event) != true { window?.performClose(nil) }
+            case .passThrough:
+                super.keyDown(with: event)
+            }
+            return
+        }
+        if videoView?.handleKey(event) == true { return }
         if ViewerKeyboardShortcuts.shouldToggleInfo(event) {
             toggleInfoPanel(nil)
             return
@@ -113,20 +150,6 @@ final class ViewerView: NSView {
         if ViewerKeyboardShortcuts.shouldMoveCurrentToTrash(event),
            window?.attachedSheet == nil {
             session.moveCurrentFileToTrash()
-            return
-        }
-        if ViewerKeyboardShortcuts.isEscapeKey(event) {
-            switch ViewerKeyboardShortcuts.escapeAction(
-                infoVisible: InfoPanelController.shared.isVisible,
-                sheetAttached: window?.attachedSheet != nil
-            ) {
-            case .closeInfo:
-                InfoPanelController.shared.closePanel()
-            case .closeWindow:
-                window?.performClose(nil)
-            case .passThrough:
-                super.keyDown(with: event)
-            }
             return
         }
         switch event.keyCode {
@@ -158,6 +181,7 @@ final class ViewerView: NSView {
     }
 
     @objc func toggleInfoPanel(_ sender: Any?) {
+        guard session.canShowInfoPanel() else { return }
         InfoPanelController.shared.toggle(for: session.currentURL)
     }
 
@@ -203,6 +227,10 @@ final class ViewerView: NSView {
     }
 
     override func smartMagnify(with event: NSEvent) {
+        if let videoView {
+            videoView.smartMagnify(with: event)
+            return
+        }
         guard session.displayedImage != nil else { return }
         if userScale == nil {
             actualSize(nil)
@@ -250,6 +278,49 @@ final class ViewerView: NSView {
         )
     }
 
+    func stopVideo() {
+        guard let videoView else { return }
+        videoVolume = videoView.player.volume
+        videoMuted = videoView.player.isMuted
+        // The instantaneous rate drops to zero on pause and at the end of a clip.
+        videoPlaybackRate = videoView.player.defaultRate
+        videoView.removeFromSuperview()
+        self.videoView = nil
+    }
+
+    private func showVideo(_ url: URL) {
+        guard videoView == nil else { return }
+        removeTiles()
+        imageLayer.contents = nil
+        imageLayerURL = nil
+        toolTip = nil
+        let video = VideoView(url: url, frame: bounds, preferences: session.preferences)
+        videoView = video
+        video.player.volume = videoVolume
+        video.player.isMuted = videoMuted
+        if videoPlaybackRate != 1 { video.player.defaultRate = videoPlaybackRate }
+        video.onReady = { [weak self] in
+            guard let self else { return }
+            self.emitTTFPMarkerIfNeeded()
+            NotificationCenter.default.post(name: .viewerDidDisplay, object: url)
+            self.session.notifyDisplayedForPrefetch()
+        }
+        video.onError = { [weak self] message in
+            self?.session.reportDecodeError(message, for: url)
+        }
+        video.onPlayNext = { [weak self, weak video] in
+            self?.session.playNextVideo { video?.awaitingNextVideo == true }
+        }
+        video.canSwitchVideo = { [weak self] in
+            self?.session.folderIndex?.adjacentVideoIndex(.next) != nil
+        }
+        video.onSwitchVideo = { [weak self] direction in
+            self?.session.switchVideo(direction)
+        }
+        addSubview(video, positioned: .below, relativeTo: noticeLabel)
+        video.start(paused: videoPausedWhileBrowsing)
+    }
+
     private func redraw() {
         if session.currentURL != shownURL {
             shownURL = session.currentURL
@@ -262,7 +333,10 @@ final class ViewerView: NSView {
             stopAnimation()
             removeTiles()
             imageLayer.contents = nil
+            stopVideo()
             toolTip = message
+        } else if session.isVideo, let url = session.currentURL {
+            showVideo(url)
         } else if let image = session.displayedImage {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -450,8 +524,8 @@ final class ViewerView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        if session.errorMessage == nil, session.displayedImage == nil {
-            let hint = "Drop an image here, press ⌘O, or open a file from Finder."
+        if session.errorMessage == nil, session.currentURL == nil {
+            let hint = "Drop an image or video here, press ⌘O, or open a file from Finder."
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 14),
                 .foregroundColor: NSColor.secondaryLabelColor,
@@ -477,7 +551,7 @@ final class ViewerView: NSView {
                     return p
                 }(),
             ]
-            let title = "Cannot display this image\n"
+            let title = session.isVideo ? "Cannot play this video\n" : "Cannot display this image\n"
             let body = title + message
             let maxWidth = min(bounds.width - 48, 420)
             let rect = CGRect(x: bounds.midX - maxWidth / 2, y: bounds.midY - 40, width: maxWidth, height: 80)

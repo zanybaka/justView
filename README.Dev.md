@@ -17,6 +17,38 @@
 - **Manual release fallback:** bump the versions, `./scripts/release-local.sh <version>`, sign the zip with `sign_update`, `gh release create v<version> dist/justView-<version>-macos-arm64.zip`, then `python3 scripts/update-appcast.py --appcast appcast.xml --version <version> --build <build> --url <release-zip-url> --signature <edSignature> --length <bytes>`.
 - **Instruments:** not run in CI — manual checklist below.
 
+## Video and photo regression
+
+See [design and checks](docs/video.md) and [tasks](BACKLOG.md). Run XCTest first.
+For photo comparisons use the latest published release from GitHub. Verify the
+asset digest and extract the original app. The v0.1.1 build supports photos.
+Use the previous video-capable Release as a separate movie reference. Set
+BASE, VIDEO_BASE and NEW to those three justView.app paths.
+
+```bash
+samples=$(mktemp -d)
+xcrun swiftc justViewTests/VideoFixture.swift scripts/generate-media.swift -o "$samples/generate"
+(cd "$samples" && ./generate)
+python3 scripts/benchmark-media.py "$NEW" --baseline "$BASE" --video-baseline "$VIDEO_BASE" \
+  --photo resources/benchmark-sample-24mp.jpg --photo resources/icon-source-1024.png \
+  --video "$samples/hd.mp4" --video "$samples/4k.mov" --video "$samples/sample.m4v"
+```
+
+When the published release supports both types, replace `--video-baseline "$VIDEO_BASE"`
+with `--compare-video` to use the same release for all comparisons.
+
+Compare bundles of similar age. On this Mac the delay before process creation
+was higher for roughly five minutes after the .app directory changed. Preserve
+bundle timestamps when copying with `ditto`. Repeat the run once both builds
+have settled. The script prints the bundle ages, the external total and separate
+medians inside and outside the app timer. Use `--photo resources/icon-source-1024.png`
+for a second photo sample.
+
+The runner launches new instances in the background. Use valid local clips only.
+The Release marker exits the test instance on first frame. If a clip cannot play,
+the runner times out and the error window must be closed. The synthetic clips
+have no audio. Use a disposable folder for manual Trash checks.
+
 ## Instruments checklist (pre-release)
 
 Run manually before shipping; CI runs unit tests only.

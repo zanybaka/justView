@@ -96,6 +96,19 @@ final class ViewerKeyboardShortcutsTests: XCTestCase {
       }
   }
 
+  func testEscapeLeavesFullScreenRegardlessOfInfo() {
+      for info in [true, false] {
+          XCTAssertEqual(
+              ViewerKeyboardShortcuts.escapeAction(infoVisible: info, sheetAttached: false, fullScreen: true),
+              .exitFullScreen
+          )
+      }
+      XCTAssertEqual(
+          ViewerKeyboardShortcuts.escapeAction(infoVisible: false, sheetAttached: true, fullScreen: true),
+          .passThrough
+      )
+  }
+
   func testEscapeClosesInfoFirst() {
       XCTAssertEqual(
           ViewerKeyboardShortcuts.escapeAction(infoVisible: true, sheetAttached: false),

@@ -6,6 +6,89 @@ import XCTest
 /// Regressions of viewing, printing and settings behaviour.
 @MainActor
 final class ViewerRegressionTests: XCTestCase {
+    func testAutomaticBrowsingKeepsOriginalTypeAndReevaluatesOnOpen() async throws {
+        let dir = try makeFolder(names: ["01", "03"], width: 48, height: 32)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("01.jpg")
+        let b = dir.appendingPathComponent("02.MP4")
+        let c = dir.appendingPathComponent("03.jpg")
+        let d = dir.appendingPathComponent("04.mov")
+        try Data().write(to: b)
+        try Data().write(to: d)
+        let (session, prefs) = makeSession()
+        session.open(url: a, preferences: prefs, batchURLs: [a, b, d])
+        try await waitUntil { session.displayedImage != nil && session.folderIndex != nil }
+        XCTAssertEqual(session.folderIndex?.urls, [a, c])
+        XCTAssertEqual(session.folderIndex?.photoNeighbors(radius: 1, direction: 1), [c])
+        session.goPrevious()
+        XCTAssertEqual(session.currentURL, c)
+        session.goNext()
+        XCTAssertEqual(session.currentURL, a)
+        prefs.folderBrowsingMode = .all
+        session.goNext()
+        XCTAssertEqual(session.currentURL, b)
+        prefs.folderBrowsingMode = .automatic
+        XCTAssertEqual(session.currentURL, b)
+        XCTAssertNil(session.folderIndex?.nextVideoIndex)
+        session.goNext()
+        XCTAssertEqual(session.currentURL, c)
+        XCTAssertEqual(session.folderIndex?.urls, [a, c])
+        session.open(url: b, preferences: prefs)
+        try await waitUntil { session.folderIndex != nil }
+        XCTAssertEqual(session.folderIndex?.urls, [b, d])
+        session.goPrevious()
+        XCTAssertEqual(session.currentURL, d)
+        session.goNext()
+        XCTAssertEqual(session.currentURL, b)
+        prefs.folderBrowsingMode = .photos
+        session.goPrevious()
+        XCTAssertEqual(session.currentURL, a)
+        prefs.folderBrowsingMode = .videos
+        session.goPrevious()
+        XCTAssertEqual(session.currentURL, d)
+        XCTAssertEqual(session.folderIndex?.urls, [b, d])
+    }
+
+    func testFilterChangeDuringListingAndNoMatchingFile() async throws {
+        let dir = try makeFolder(names: ["a", "b"], width: 48, height: 32)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (session, prefs) = makeSession()
+        let a = dir.appendingPathComponent("a.jpg")
+        session.open(url: a, preferences: prefs)
+        prefs.folderBrowsingMode = .videos
+        try await waitUntil { session.displayedImage != nil && session.folderIndex != nil }
+        XCTAssertEqual(session.folderIndex?.count, 1)
+        session.goPrevious()
+        session.goNext()
+        XCTAssertEqual(session.currentURL, a)
+        XCTAssertNotNil(session.displayedImage)
+        prefs.folderBrowsingMode = .all
+        XCTAssertEqual(session.folderIndex?.count, 2)
+    }
+
+    func testInitialPhotoUsesFinalViewportAndOpensOnce() async throws {
+        let dir = try makeFolder(names: ["single"], width: 120, height: 80)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("single.jpg")
+        let (session, prefs) = makeSession()
+        ImageDecoder.resetImageSourceOpenCountForTesting()
+        let controller = MainWindowController(session: session, preferences: prefs, initialFiles: [url])
+        defer { controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        let viewer = try XCTUnwrap(window.contentView as? ViewerView)
+        let initialSize = viewer.bounds.size
+        let target = session.viewportMaxDisplayPixels()
+        XCTAssertEqual(session.currentURL, url)
+        XCTAssertEqual(window.representedURL, url)
+        controller.showWindow(nil)
+        try await waitUntil { session.displayedImage != nil && session.folderIndex != nil }
+        XCTAssertEqual(initialSize, viewer.bounds.size)
+        XCTAssertEqual(target, session.viewportMaxDisplayPixels())
+        XCTAssertEqual(session.displayedImage?.pixelWidth, 120)
+        XCTAssertEqual(ImageDecoder.imageSourceOpenCountForTesting, 1)
+        XCTAssertNil(viewer.videoView)
+    }
+
     func testNavigationReachesSourceResolution() async throws {
         let dir = try makeFolder(names: ["a", "b", "c", "d"], width: 1500, height: 1000)
         defer { try? FileManager.default.removeItem(at: dir) }

@@ -9,17 +9,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let viewerView: ViewerView
     private var sessionObservation: NSObjectProtocol?
 
-    init(session: SessionController, preferences: Preferences) {
+    init(session: SessionController, preferences: Preferences, initialFiles: [URL] = []) {
         self.session = session
         self.preferences = preferences
         self.viewerView = ViewerView(session: session)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.center()
+        let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        let screen = NSScreen.main
+        let content = screen.map { NSWindow.contentRect(forFrameRect: $0.visibleFrame, styleMask: style) }
+            ?? NSRect(x: 0, y: 0, width: 960, height: 640)
+        // Start decoding while AppKit creates the window. Use its final content
+        // size from the outset so the first photo has the right Retina resolution.
+        if let first = initialFiles.first {
+            viewerView.setFrameSize(content.size)
+            let scale = screen?.backingScaleFactor ?? 2
+            session.viewportMaxDisplayPixels = { Int(max(content.width, content.height) * scale) }
+            session.open(url: first, preferences: preferences, batchURLs: initialFiles)
+        }
+        let window = NSWindow(contentRect: content, styleMask: style, backing: .buffered, defer: true)
         window.contentView = viewerView
         window.minSize = NSSize(width: 320, height: 240)
         window.collectionBehavior = [.fullScreenPrimary]
@@ -28,6 +34,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             self?.onOpenURLs?(urls)
         }
         window.delegate = self
+        session.onFolderIndexChanged = { [weak self] in
+            self?.syncTitle()
+            self?.viewerView.videoView?.refreshVideoNavigation()
+        }
         session.viewportMaxDisplayPixels = { [weak self] in
             guard let self, let window = self.window else { return 4096 }
             let scale = ViewerGeometry.effectiveBackingScale(window: window)
@@ -39,9 +49,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             object: session,
             queue: .main
         ) { [weak self] _ in
-            self?.syncTitle()
-            if let url = self?.session.currentURL {
-                InfoPanelController.shared.refreshIfVisible(for: url)
+            MainActor.assumeIsolated {
+                self?.syncTitle()
+                InfoPanelController.existing?.refreshIfVisible(for: self?.session.currentURL)
             }
         }
         syncTitle()
@@ -59,9 +69,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     override func showWindow(_ sender: Any?) {
-        super.showWindow(sender)
         maximizeToVisibleFrame()
-        window?.makeKeyAndOrderFront(sender)
+        super.showWindow(sender)
         window?.makeFirstResponder(viewerView)
     }
 
@@ -69,8 +78,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func maximizeToVisibleFrame() {
         guard let window else { return }
         let screen = window.screen ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return }
-        window.setFrame(visible, display: true)
+        guard let visible = screen?.visibleFrame, window.frame != visible else { return }
+        window.setFrame(visible, display: window.isVisible)
     }
 
     private func syncTitle() {
@@ -81,9 +90,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         window?.representedURL = url
         let name = url.lastPathComponent
-        if let index = session.folderIndex, index.count > 1,
-           let pos = index.urls.firstIndex(where: { $0.standardizedFileURL == url.standardizedFileURL }) {
-            window?.title = "\(name) — \(pos + 1) of \(index.count)"
+        if let index = session.folderIndex, index.count > 1, !index.currentIsException {
+            window?.title = "\(name) — \(index.currentIndex + 1) of \(index.count)"
         } else {
             window?.title = name
         }
@@ -99,6 +107,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         window?.makeFirstResponder(viewerView)
+        viewerView.videoView?.showControls()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        viewerView.videoView?.restoreCursor()
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        viewerView.videoView?.showControls()
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        viewerView.videoView?.showControls()
     }
 
     func windowDidResize(_ notification: Notification) {
@@ -106,6 +127,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        viewerView.stopVideo()
         onMainWindowWillClose?()
     }
 

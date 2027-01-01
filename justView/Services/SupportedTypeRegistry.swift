@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 enum SupportedTypeRegistry {
     /// Canonical UTIs declared in code and Info.plist.
-    static let supportedUTIs: [String] = [
+    private static let imageUTIs: [String] = [
         "public.jpeg",
         "public.png",
         "public.tiff",
@@ -24,23 +24,34 @@ enum SupportedTypeRegistry {
         "public.avif",
     ]
 
+    private static let movieTypes = [
+        "mp4": "public.mpeg-4",
+        "mov": "com.apple.quicktime-movie",
+        "m4v": "com.apple.m4v-video",
+    ]
+    static let supportedUTIs = imageUTIs + movieTypes.values.sorted()
+
+    static func isVideo(url: URL) -> Bool {
+        movieTypes[url.pathExtension.lowercased()] != nil
+    }
+
     /// Types the "Set as Default Viewer" button claims.
     static let defaultViewerUTIs = ["public.jpeg", "public.png", "public.heic"]
 
-    static var supportedUTTypeSet: Set<UTType> {
-        Set(supportedUTIs.compactMap { UTType($0) })
-    }
+    private static let imageTypes = Set(imageUTIs.compactMap { UTType($0) })
+    static let supportedUTTypeSet = Set(supportedUTIs.compactMap { UTType($0) })
 
     static func isSupported(url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()
+        if movieTypes[ext] != nil { return true }
         guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
-        return supportedUTTypeSet.contains { type.conforms(to: $0) }
+        return imageTypes.contains { type.conforms(to: $0) }
     }
 
     /// Finder/drag/open paths: supported extension and a regular file (not a directory).
     static func sanitizedOpenableURLs(_ urls: [URL]) -> [URL] {
         urls.map { $0.resolvingSymlinksInPath() }.filter { url in
-            guard isSupported(url: url) else { return false }
+            guard url.isFileURL, isSupported(url: url) else { return false }
             return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         }
     }

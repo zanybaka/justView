@@ -7,8 +7,9 @@ struct ImageInfoSnapshot: Sendable, Equatable {
     let fileName: String
     let formatTitle: String
     let byteSize: Int64?
-    let pixelWidth: Int?
-    let pixelHeight: Int?
+    var duration: String?
+    var pixelWidth: Int?
+    var pixelHeight: Int?
     let orientationTitle: String?
     let capturedAt: String?
     let cameraLine: String?
@@ -36,7 +37,8 @@ enum ImageInfoLoader {
         var cameraLine: String?
         var exposureLine: String?
 
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        if !SupportedTypeRegistry.isVideo(url: url),
+           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
             if let w = props[kCGImagePropertyPixelWidth] as? NSNumber,
                let h = props[kCGImagePropertyPixelHeight] as? NSNumber {

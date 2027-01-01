@@ -8,8 +8,17 @@ enum DecodeStage {
 
 @MainActor
 final class SessionController: NSObject {
-    private(set) var currentURL: URL?
+    static let manualNavigationKey = "manualNavigation"
+    private(set) var currentURL: URL? {
+        didSet { isVideo = currentURL.map(SupportedTypeRegistry.isVideo) ?? false }
+    }
+    private(set) var isVideo = false
     private(set) var folderIndex: FolderIndex?
+    private var folderURLs: [URL] = []
+    private var folderSortOrder: NameSortOrder = .finder
+    private var openedVideo = false
+    private var listingGeneration = 0
+    var onFolderIndexChanged: (() -> Void)?
     private(set) var displayedImage: DecodedImage?
     private(set) var errorMessage: String?
     /// Shown over the photo; unlike `errorMessage` it never hides it.
@@ -18,21 +27,23 @@ final class SessionController: NSObject {
 
     private var cache: ImageCache
     private lazy var scheduler: LoadScheduler = LoadScheduler(cache: cache, session: self)
-    private var preferencesRef: Preferences?
+    private(set) var preferences: Preferences
+    private var pendingVideoAdvance: (() -> Bool)?
     private var prefetchScheduledForCurrent = false
-    private var pendingBatchURLs: [URL] = []
 
     /// Backing pixels for display-size decode (window × scale).
     var viewportMaxDisplayPixels: () -> Int = { 4096 }
 
     init(preferences: Preferences = Preferences()) {
         cache = ImageCache(byteLimit: preferences.preloadingMode.cacheByteLimit)
+        self.preferences = preferences
         super.init()
-        preferencesRef = preferences
+        NotificationCenter.default.addObserver(self, selector: #selector(browsingModeChanged(_:)),
+                                               name: .folderBrowsingModeChanged, object: nil)
     }
 
     func preferencesDidChange(_ preferences: Preferences) {
-        preferencesRef = preferences
+        self.preferences = preferences
         reconfigureCacheIfNeeded(preferences: preferences)
         resortIfNeeded(preferences: preferences)
         if currentURL != nil {
@@ -42,28 +53,65 @@ final class SessionController: NSObject {
     }
 
     func open(url: URL, preferences: Preferences, batchURLs: [URL] = []) {
-        preferencesRef = preferences
+        self.preferences = preferences
         reconfigureCacheIfNeeded(preferences: preferences)
+        folderIndex = nil
+        folderURLs = []
         currentURL = url
+        openedVideo = isVideo
         errorMessage = nil
         noticeMessage = nil
         displayedImage = nil
         prefetchScheduledForCurrent = false
-        pendingBatchURLs = batchURLs
         lastNavigationOffset = 1
         notifyURLChanged()
-        let batch = pendingBatchURLs
-        buildIndexAsync(for: url, preferences: preferences, batchURLs: batch)
         loadCurrent()
+        buildIndexAsync(for: url, preferences: preferences, batchURLs: batchURLs)
     }
 
     func goNext() { navigate(offset: 1) }
 
     func goPrevious() { navigate(offset: -1) }
 
+    func switchVideo(_ direction: VideoDirection) {
+        guard isVideo, let index = folderIndex,
+              let destination = index.adjacentVideoIndex(direction) else { return }
+        navigate(offset: destination - index.currentIndex)
+    }
+
+    func playNextVideo(if stillEnded: @escaping () -> Bool) {
+        guard isVideo, preferences.videoEndMode == .next, stillEnded() else { return }
+        // A short clip can finish before the background directory listing.
+        guard let index = folderIndex else {
+            pendingVideoAdvance = stillEnded
+            return
+        }
+        guard let next = index.nextVideoIndex else { return }
+        navigate(offset: next - index.currentIndex, manual: false)
+    }
+
     func resortIfNeeded(preferences: Preferences) {
-        guard var index = folderIndex else { return }
-        folderIndex = index.resort(sortOrder: preferences.nameSortOrder)
+        guard folderIndex != nil, folderSortOrder != preferences.nameSortOrder else { return }
+        refilterFolder()
+        onFolderIndexChanged?()
+    }
+
+    @objc private func browsingModeChanged(_ notification: Notification) {
+        guard notification.object as? Preferences === preferences, folderIndex != nil else { return }
+        refilterFolder()
+        if prefetchScheduledForCurrent { schedulePrefetch(preferences: preferences) }
+        onFolderIndexChanged?()
+    }
+
+    private func refilterFolder() {
+        guard let url = currentURL?.standardizedFileURL, let position = folderURLs.firstIndex(of: url) else { return }
+        var index = FolderIndex(urls: folderURLs, currentIndex: position)
+        if folderSortOrder != preferences.nameSortOrder {
+            folderSortOrder = preferences.nameSortOrder
+            index = index.resort(sortOrder: folderSortOrder)
+            folderURLs = index.urls
+        }
+        folderIndex = index.filtered(by: preferences.folderBrowsingMode, openedVideo: openedVideo)
     }
 
     func applyDecoded(_ image: DecodedImage, for url: URL, stage: DecodeStage) {
@@ -83,9 +131,9 @@ final class SessionController: NSObject {
     }
 
     func notifyDisplayedForPrefetch() {
-        guard let prefs = preferencesRef, !prefetchScheduledForCurrent else { return }
+        guard !prefetchScheduledForCurrent else { return }
         prefetchScheduledForCurrent = true
-        schedulePrefetch(preferences: prefs)
+        schedulePrefetch(preferences: preferences)
     }
 
     /// Image Info panel is meaningful only when a file loaded without a blocking error.
@@ -108,9 +156,10 @@ final class SessionController: NSObject {
         }
         cache.remove(for: url)
         prefetchScheduledForCurrent = false
-        InfoPanelController.shared.closePanel()
+        InfoPanelController.existing?.closePanel()
 
         let std = url.standardizedFileURL
+        folderURLs.removeAll { $0 == std }
         if let index = folderIndex, let idx = index.urls.firstIndex(where: { $0.standardizedFileURL == std }) {
             if let nextIndex = index.removingEntry(at: idx) {
                 folderIndex = nextIndex
@@ -129,6 +178,7 @@ final class SessionController: NSObject {
     }
 
     private func clearAfterLastFileRemoved() {
+        folderURLs = []
         currentURL = nil
         displayedImage = nil
         errorMessage = nil
@@ -139,62 +189,83 @@ final class SessionController: NSObject {
 
     /// Best available bitmap for printing (prefers full-resolution cache).
     func printableImage() -> DecodedImage? {
-        guard errorMessage == nil, let url = currentURL else { return nil }
+        guard !isVideo, errorMessage == nil, let url = currentURL else { return nil }
         if let displayedImage, displayedImage.isFullResolution { return displayedImage }
         if let best = cache.bestImage(for: url, preferFull: true) { return best }
         return displayedImage
     }
 
-    private func navigate(offset: Int) {
+    private func navigate(offset: Int, manual: Bool = true) {
         lastNavigationOffset = offset
         prefetchScheduledForCurrent = false
 
         if let index = folderIndex {
-            guard let newIdx = index.index(at: offset) else { return }
+            guard let newIdx = index.index(at: offset), newIdx != index.currentIndex else { return }
             folderIndex = index.withCurrentIndex(newIdx)
             guard let url = folderIndex?.currentURL else { return }
-            switchTo(url: url)
+            switchTo(url: url, manual: manual)
             return
         }
 
-        if let url = currentURL, let prefs = preferencesRef {
-            buildIndexAsync(for: url, preferences: prefs, batchURLs: [])
+        if let url = currentURL {
+            buildIndexAsync(for: url, preferences: preferences, batchURLs: [])
         }
     }
 
-    private func switchTo(url: URL) {
+    private func switchTo(url: URL, manual: Bool = false) {
         currentURL = url
         errorMessage = nil
-        displayedImage = cache.bestImage(for: url, preferFull: true)
-        notifyURLChanged()
+        displayedImage = isVideo ? nil : cache.bestImage(for: url, preferFull: true)
+        notifyURLChanged(manual: manual)
         loadCurrent()
-        if let prefs = preferencesRef { schedulePrefetch(preferences: prefs) }
+        if !isVideo { notifyDisplayedForPrefetch() }
     }
 
-    private func notifyURLChanged() {
-        NotificationCenter.default.post(name: .sessionDidChangeCurrentURL, object: self)
+    private func notifyURLChanged(manual: Bool = false) {
+        pendingVideoAdvance = nil
+        NotificationCenter.default.post(name: .sessionDidChangeCurrentURL, object: self,
+                                        userInfo: manual ? [Self.manualNavigationKey: true] : nil)
     }
 
     private func buildIndexAsync(for url: URL, preferences: Preferences, batchURLs: [URL]) {
+        listingGeneration &+= 1
+        let generation = listingGeneration
+        let sortOrder = preferences.nameSortOrder
+        let mode = preferences.folderBrowsingMode
+        let initialVideo = openedVideo
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             do {
-                var index = try FolderIndex.build(openedFile: url, sortOrder: preferences.nameSortOrder)
+                var index = try FolderIndex.build(openedFile: url, sortOrder: sortOrder)
                 if !batchURLs.isEmpty {
                     index = FolderIndex.merging(
                         batch: batchURLs,
                         into: index,
                         openedFile: url,
-                        sortOrder: preferences.nameSortOrder
+                        sortOrder: sortOrder
                     )
                 }
+                let completeURLs = index.urls
+                let filtered = index.filtered(by: mode, openedVideo: initialVideo)
                 DispatchQueue.main.async {
-                    guard let self, self.currentURL == url else { return }
-                    self.pendingBatchURLs = []
-                    self.folderIndex = index
+                    guard let self, self.currentURL == url, self.listingGeneration == generation else { return }
+                    self.folderURLs = completeURLs
+                    self.folderSortOrder = sortOrder
+                    self.folderIndex = filtered
+                    if self.preferences.folderBrowsingMode != mode || self.preferences.nameSortOrder != sortOrder {
+                        self.refilterFolder()
+                    }
+                    self.onFolderIndexChanged?()
+                    if let ended = self.pendingVideoAdvance {
+                        self.pendingVideoAdvance = nil
+                        self.playNextVideo(if: ended)
+                    } else if self.prefetchScheduledForCurrent {
+                        self.schedulePrefetch(preferences: self.preferences)
+                    }
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self?.folderListingFailed(for: url)
+                    guard let self, self.listingGeneration == generation else { return }
+                    self.folderListingFailed(for: url)
                 }
             }
         }
@@ -203,6 +274,9 @@ final class SessionController: NSObject {
     /// macOS refused (or failed) to list the folder: keep showing the opened file alone.
     func folderListingFailed(for url: URL) {
         guard currentURL == url else { return }
+        listingGeneration &+= 1
+        folderURLs = []
+        pendingVideoAdvance = nil
         folderIndex = FolderIndex(urls: [url], currentIndex: 0)
         noticeMessage = "Cannot list this folder, so only this file is shown. "
             + "To use ← and →, allow access in System Settings → Privacy & Security → Files and Folders."
@@ -211,6 +285,10 @@ final class SessionController: NSObject {
 
     private func loadCurrent() {
         guard let url = currentURL else { return }
+        if isVideo {
+            scheduler.abandonCurrentFile()
+            return
+        }
         let maxPx = viewportMaxDisplayPixels()
         scheduler.makeCurrent(url)
         if let img = cache.bestImage(for: url, preferFull: true) {
@@ -231,23 +309,11 @@ final class SessionController: NSObject {
     private func schedulePrefetch(preferences: Preferences) {
         let mode = preferences.preloadingMode
         guard mode != .disabled, let index = folderIndex else { return }
-        let radius = mode.neighborRadius
-        var neighbors: [URL] = []
-        for delta in -radius ... radius where delta != 0 {
-            if let u = index.url(offset: delta) { neighbors.append(u) }
-        }
-        let sorted = neighbors.sorted { a, b in
-            let dir = lastNavigationOffset
-            let ad = index.urls.firstIndex(of: a).map { $0 - index.currentIndex } ?? 0
-            let bd = index.urls.firstIndex(of: b).map { $0 - index.currentIndex } ?? 0
-            if dir >= 0 { return ad < bd }
-            return ad > bd
-        }
-        let fullNeighbor = index.url(offset: lastNavigationOffset)
+        let neighbors = index.photoNeighbors(radius: mode.neighborRadius, direction: lastNavigationOffset)
         scheduler.prefetch(
-            urls: sorted,
+            urls: neighbors,
             maxDisplayPixels: viewportMaxDisplayPixels(),
-            fullResURL: fullNeighbor,
+            fullResURL: index.url(offset: lastNavigationOffset).flatMap { neighbors.contains($0) ? $0 : nil },
             byteLimit: mode.cacheByteLimit
         )
     }

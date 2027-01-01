@@ -1,9 +1,15 @@
 import Foundation
 import UniformTypeIdentifiers
 
+enum VideoDirection: Int {
+    case previous = -1, next = 1
+}
+
 struct FolderIndex: Sendable {
     let urls: [URL]
     let currentIndex: Int
+    // Keep an explicitly opened file visible even when the filter excludes it.
+    private(set) var currentIsException = false
 
     var count: Int { urls.count }
     var isEmpty: Bool { urls.isEmpty }
@@ -25,8 +31,50 @@ struct FolderIndex: Sendable {
         return urls[idx]
     }
 
+    /// Automatic playback ends at the last movie. Only manual navigation wraps.
+    var nextVideoIndex: Int? {
+        urls.indices.dropFirst(currentIndex + 1).first { SupportedTypeRegistry.isVideo(url: urls[$0]) }
+    }
+
+    /// Manual video navigation wraps once and never returns the playing item.
+    func adjacentVideoIndex(_ direction: VideoDirection) -> Int? {
+        guard count > 1, !currentIsException else { return nil }
+        for distance in 1..<count {
+            if let candidate = index(at: distance * direction.rawValue),
+               SupportedTypeRegistry.isVideo(url: urls[candidate]) { return candidate }
+        }
+        return nil
+    }
+
+    /// Visit the next photo in the direction of travel first. Avoid scanning the
+    /// entire folder (or decoding a neighboring movie) on every arrow press.
+    func photoNeighbors(radius: Int, direction: Int) -> [URL] {
+        guard count > 1, radius > 0 else { return [] }
+        var result: [URL] = []
+        for distance in 1...min(radius, count - 1) {
+            for offset in [distance * direction, -distance * direction] {
+                guard let neighbor = url(offset: offset), !SupportedTypeRegistry.isVideo(url: neighbor),
+                      !result.contains(neighbor) else { continue }
+                result.append(neighbor)
+            }
+        }
+        return result
+    }
+
     func withCurrentIndex(_ newIndex: Int) -> FolderIndex {
-        FolderIndex(urls: urls, currentIndex: newIndex)
+        guard newIndex != currentIndex else { return self }
+        guard currentIsException else { return FolderIndex(urls: urls, currentIndex: newIndex) }
+        var matches = urls
+        matches.remove(at: currentIndex)
+        return FolderIndex(urls: matches, currentIndex: newIndex > currentIndex ? newIndex - 1 : newIndex)
+    }
+
+    func filtered(by mode: FolderBrowsingMode, openedVideo: Bool) -> FolderIndex {
+        guard mode != .all, let current = currentURL else { return self }
+        let matches = urls.filter { mode.includes($0, openedVideo: openedVideo) || $0 == current }
+        var index = FolderIndex(urls: matches, currentIndex: matches.firstIndex(of: current) ?? 0)
+        index.currentIsException = !mode.includes(current, openedVideo: openedVideo)
+        return index
     }
 
     static func build(
@@ -108,6 +156,6 @@ struct FolderIndex: Sendable {
             return FolderIndex(urls: sorted, currentIndex: 0)
         }
         let idx = sorted.firstIndex(of: current) ?? 0
-        return FolderIndex(urls: sorted, currentIndex: idx)
+        return FolderIndex(urls: sorted, currentIndex: idx, currentIsException: currentIsException)
     }
 }

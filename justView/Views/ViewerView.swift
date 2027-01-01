@@ -11,6 +11,7 @@ final class ViewerView: NSView {
     private var videoPlaybackRate: Float = 1
     private var videoPausedWhileBrowsing = false
     private let imageLayer = CALayer()
+    private var svgFrame = CGRect.zero
     private let gifPlayer = AnimatedGIFPlayer()
     private var tiledLayer: ImageTiledLayer?
     private let noticeLabel = NSTextField(wrappingLabelWithString: "")
@@ -271,6 +272,9 @@ final class ViewerView: NSView {
     /// Laid out from the file's pixel size, so a display-size bitmap and the full one occupy the same frame.
     private func imageSizePoints(backing: CGFloat) -> CGSize {
         guard let image = session.displayedImage else { return .zero }
+        if case .svg(let svg) = image.content {
+            return CGSize(width: svg.size.width / backing, height: svg.size.height / backing)
+        }
         return ViewerGeometry.imageSizeInPoints(
             pixelWidth: image.sourcePixelWidth,
             pixelHeight: image.sourcePixelHeight,
@@ -358,7 +362,12 @@ final class ViewerView: NSView {
     }
 
     private func show(_ image: DecodedImage) {
-        let cg = image.cgImage
+        guard case .bitmap(let cg) = image.content else {
+            removeTiles()
+            imageLayer.contents = nil
+            imageLayerURL = nil
+            return
+        }
         let url = session.currentURL
         if ImageTiledLayer.isNeeded(width: cg.width, height: cg.height) {
             // A display-size bitmap of the same file stays underneath until the tiles are drawn.
@@ -470,6 +479,11 @@ final class ViewerView: NSView {
             height: h
         )
         frame = clamp(frame: frame, in: bounds)
+        if case .svg = session.displayedImage?.content {
+            svgFrame = frame
+            needsDisplay = true
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         imageLayer.frame = frame
@@ -524,6 +538,11 @@ final class ViewerView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        if case .svg(let svg) = session.displayedImage?.content {
+            // Draw into the clipped viewport even when the canvas is much larger.
+            svg.draw(in: svgFrame)
+            return
+        }
         if session.errorMessage == nil, session.currentURL == nil {
             let hint = "Drop an image or video here, press ⌘O, or open a file from Finder."
             let attrs: [NSAttributedString.Key: Any] = [

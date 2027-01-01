@@ -40,9 +40,8 @@ enum ImageDecoder {
     #endif
 
     nonisolated static func metadata(url: URL) throws -> ImageMetadata {
-        if SVGRasterizer.isSVG(url: url) {
-            let size = try SVGRasterizer.sourcePixelSize(url: url)
-            return ImageMetadata(pixelWidth: size.width, pixelHeight: size.height)
+        if SupportedTypeRegistry.isSVG(url: url) {
+            return try SVGImage(url: url).metadata
         }
         let props = try sourceProperties(url: url)
         return ImageMetadata(pixelWidth: props.pixelWidth, pixelHeight: props.pixelHeight)
@@ -141,8 +140,14 @@ enum ImageDecoder {
         maxPixelSize: Int?,
         full: Bool
     ) throws -> DecodedImage {
-        if SVGRasterizer.isSVG(url: url) {
-            return try SVGRasterizer.decode(url: url, maxPixelSize: maxPixelSize, full: full)
+        if SupportedTypeRegistry.isSVG(url: url) {
+            let svg = try SVGImage(url: url)
+            return DecodedImage(
+                content: .svg(svg),
+                sourcePixelWidth: svg.metadata.pixelWidth,
+                sourcePixelHeight: svg.metadata.pixelHeight,
+                isFullResolution: true
+            )
         }
         let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source = openImageSource(url: url, options: options) else {
@@ -168,9 +173,7 @@ enum ImageDecoder {
             throw ImageDecoderError.cannotDecode
         }
         return DecodedImage(
-            cgImage: cgImage,
-            pixelWidth: cgImage.width,
-            pixelHeight: cgImage.height,
+            content: .bitmap(cgImage),
             sourcePixelWidth: props.pixelWidth,
             sourcePixelHeight: props.pixelHeight,
             isFullResolution: full

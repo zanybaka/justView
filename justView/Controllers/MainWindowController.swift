@@ -137,6 +137,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         let title = session.currentURL?.lastPathComponent
-        ImagePrinting.printImage(cgImage: decoded.cgImage, jobTitle: title)
+        ImagePrinting.printImage(content: decoded.content, jobTitle: title)
     }
 }

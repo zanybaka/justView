@@ -18,7 +18,7 @@ Fast native macOS photo and video viewer (Apple Silicon, macOS 15+).
 8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous file in the folder.
 9. **Quit** — **⌘Q**, **Esc** in windowed mode outside the controls and Info, or close the viewer window.
 
-Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, SVG, and more (see Settings → default viewer).
+Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, SVG and SVGZ. The viewer displays SVG and SVGZ as static vector images. Zoom in to read small text and drag to pan.
 
 ## Folder browsing
 
@@ -28,7 +28,7 @@ justView remembers your choice across launches.
 | Mode | Files shown when browsing |
 | --- | --- |
 | Automatic (default) | Open a photo to browse photos, or a video to browse videos. Opening another file from Finder, Open or a drop starts a new selection. |
-| Photos Only | Pictures, including GIFs |
+| Photos Only | Pictures, including GIF, SVG and SVGZ files |
 | Videos Only | MP4, MOV and M4V files |
 | Photos and Videos | All supported files in folder order |
 

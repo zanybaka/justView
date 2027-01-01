@@ -136,6 +136,24 @@ final class ViewerRegressionTests: XCTestCase {
     }
 
     func testPrintedPageIsUpright() throws {
+        try assertPrintedPageIsUpright(.bitmap(twoTone(1200, 900)))
+    }
+
+    func testSVGPrintedPageIsUpright() throws {
+        let dir = try makeFolder(names: [], width: 1, height: 1)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("print.svg")
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900">
+            <rect width="1200" height="450" fill="red"/>
+            <rect y="450" width="1200" height="450" fill="blue"/>
+        </svg>
+        """
+        try Data(svg.utf8).write(to: url)
+        try assertPrintedPageIsUpright(ImageDecoder.decodeFull(url: url).content)
+    }
+
+    private func assertPrintedPageIsUpright(_ content: ImageContent) throws {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("jv-print-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: out) }
         let info = try XCTUnwrap(NSPrintInfo.shared.copy() as? NSPrintInfo)
@@ -143,7 +161,7 @@ final class ViewerRegressionTests: XCTestCase {
         info.verticalPagination = .fit
         info.jobDisposition = .save
         info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = out
-        let operation = NSPrintOperation(view: ImagePrintView(cgImage: twoTone(1200, 900)), printInfo: info)
+        let operation = NSPrintOperation(view: ImagePrintView(content: content), printInfo: info)
         operation.showsPrintPanel = false
         operation.showsProgressPanel = false
         XCTAssertTrue(operation.run())
@@ -162,6 +180,59 @@ final class ViewerRegressionTests: XCTestCase {
         }
         // Row 0 is the top of the page, where the red half belongs.
         XCTAssertLessThan(try XCTUnwrap(redRows.max()), try XCTUnwrap(blueRows.min()))
+    }
+
+    func testSVGZoomAndPhotoNavigation() async throws {
+        let dir = try makeFolder(names: ["a"], width: 40, height: 30)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("b.SVG")
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="-2500.5 -20 24000.5 18000">
+            <rect x="-2500.5" y="-20" width="24001" height="18000" fill="red"/>
+            <rect x="9000" y="8500" width="1000" height="1000" fill="blue"/>
+        </svg>
+        """
+        try Data(svg.utf8).write(to: url)
+        XCTAssertEqual(SupportedTypeRegistry.sanitizedOpenableURLs([url]), [url])
+        XCTAssertEqual(ImageInfoLoader.load(url: url).dimensionLine, "24001 × 18000")
+
+        let (session, prefs) = makeSession()
+        let viewer = ViewerView(session: session)
+        viewer.setFrameSize(NSSize(width: 320, height: 240))
+        session.open(url: dir.appendingPathComponent("a.jpg"), preferences: prefs)
+        try await waitUntil { session.displayedImage != nil && session.folderIndex != nil }
+        session.goNext()
+        XCTAssertEqual(session.currentURL, url)
+        try await waitUntil { session.displayedImage != nil }
+        let image = try XCTUnwrap(session.printableImage())
+        XCTAssertTrue(image.isFullResolution)
+        XCTAssertLessThan(image.byteCost, ImageDecoder.maxEstimatedRGBABytes)
+
+        func redMinusBlue() throws -> CGFloat {
+            let bitmap = try XCTUnwrap(viewer.bitmapImageRepForCachingDisplay(in: viewer.bounds))
+            viewer.cacheDisplay(in: viewer.bounds, to: bitmap)
+            let color = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 4, y: bitmap.pixelsHigh / 2))
+            return color.redComponent - color.blueComponent
+        }
+
+        viewer.zoomToFit(nil)
+        XCTAssertGreaterThan(try redMinusBlue(), 0.7)
+        viewer.actualSize(nil)
+        XCTAssertLessThan(try redMinusBlue(), -0.7)
+        viewer.zoomToFit(nil)
+        XCTAssertGreaterThan(try redMinusBlue(), 0.7)
+        session.goPrevious()
+        try await waitUntil { session.displayedImage?.pixelWidth == 40 }
+    }
+
+    func testInvalidSVGIsRejected() throws {
+        let dir = try makeFolder(names: [], width: 1, height: 1)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("broken.svg")
+        for text in ["<svg><rect", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"5\"/>"] {
+            try Data(text.utf8).write(to: url)
+            XCTAssertThrowsError(try ImageDecoder.decodeDisplay(url: url, maxPixelSize: 64))
+        }
     }
 
     func testOversizedImagesAreTiled() {

@@ -46,9 +46,7 @@ final class ImageCacheTests: XCTestCase {
         )!
         let cg = ctx.makeImage()!
         return DecodedImage(
-            cgImage: cg,
-            pixelWidth: width,
-            pixelHeight: height,
+            content: .bitmap(cg),
             sourcePixelWidth: width,
             sourcePixelHeight: height,
             isFullResolution: full

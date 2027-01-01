@@ -1,44 +1,58 @@
 import AppKit
-import Foundation
+import UniformTypeIdentifiers
 import zlib
 
-/// SVG is not an ImageIO format. AppKit rasterizes it (`_NSSVGImageRep`) into the same bitmap path as photos.
-enum SVGRasterizer {
-    /// Compressed and uncompressed SVG larger than this is refused (gzip-bomb and huge-text guard).
-    static let maxFileBytes = 32 * 1024 * 1024
+/// The decoder constructs the representation on its queue. After initialization
+/// only the main actor accesses it, for on-screen drawing and printing.
+final class SVGImage: @unchecked Sendable {
+    private static let maxFileBytes = 32 * 1024 * 1024
+    private static let decodeLock = NSLock()
+    private let representation: NSImageRep
+    let size: CGSize
+    let byteCost: Int
 
-    private static let rasterLock = NSLock()
-
-    static func isSVG(url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
-        return ext == "svg" || ext == "svgz"
-    }
-
-    static func sourcePixelSize(url: URL) throws -> (width: Int, height: Int) {
-        let data = try fileData(url: url)
-        try rejectOversizedDeclaration(data)
-        rasterLock.lock()
-        defer { rasterLock.unlock() }
-        return try pixelSize(of: try nsImage(data))
-    }
-
-    static func decode(url: URL, maxPixelSize: Int?, full: Bool) throws -> DecodedImage {
-        let data = try fileData(url: url)
-        try rejectOversizedDeclaration(data)
-        rasterLock.lock()
-        defer { rasterLock.unlock() }
-        let image = try nsImage(data)
-        let source = try pixelSize(of: image)
-        let raster = rasterSize(source: source, maxPixelSize: maxPixelSize, full: full)
-        let cg = try render(image, width: raster.width, height: raster.height)
-        return DecodedImage(
-            cgImage: cg,
-            pixelWidth: cg.width,
-            pixelHeight: cg.height,
-            sourcePixelWidth: source.width,
-            sourcePixelHeight: source.height,
-            isFullResolution: full
+    var metadata: ImageMetadata {
+        ImageMetadata(
+            pixelWidth: max(1, Int(size.width.rounded())),
+            pixelHeight: max(1, Int(size.height.rounded()))
         )
+    }
+
+    init(url: URL) throws {
+        let data = try Self.fileData(url: url)
+        try Self.rejectOversizedDeclaration(data)
+        Self.decodeLock.lock()
+        defer { Self.decodeLock.unlock() }
+        guard let rep = NSImage(data: data)?.representations.first,
+              type(of: rep).imageUnfilteredTypes.contains(UTType.svg.identifier),
+              rep.size.width.isFinite, rep.size.height.isFinite,
+              rep.size.width > 0, rep.size.height > 0 else {
+            throw ImageDecoderError.cannotDecode
+        }
+        try Self.checkDimensions(width: rep.size.width, height: rep.size.height)
+        representation = rep
+        size = rep.size
+        // AppKit doesn't report the size of its parsed drawing.
+        byteCost = max(data.count, 64 * 1024)
+    }
+
+    @MainActor
+    func draw(in rect: CGRect) {
+        representation.draw(in: rect)
+    }
+
+    private static func fileData(url: URL) throws -> Data {
+        if let fileSize = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, fileSize > maxFileBytes {
+            throw ImageDecoderError.tooLarge
+        }
+        guard let file = try? FileHandle(forReadingFrom: url) else { throw ImageDecoderError.cannotOpen }
+        defer { try? file.close() }
+        guard let data = try file.read(upToCount: maxFileBytes + 1) else { throw ImageDecoderError.cannotDecode }
+        guard data.count <= maxFileBytes else { throw ImageDecoderError.tooLarge }
+        if url.pathExtension.lowercased() == "svgz" {
+            return try inflateGzip(data)
+        }
+        return data
     }
 
     /// Gzip inflate with a hard output cap. SVGZ uses this; tests pass a smaller cap.
@@ -104,28 +118,7 @@ enum SVGRasterizer {
         return output
     }
 
-    private static func fileData(url: URL) throws -> Data {
-        let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if fileSize > maxFileBytes { throw ImageDecoderError.tooLarge }
-        let data: Data
-        do {
-            data = try Data(contentsOf: url, options: [.mappedIfSafe])
-        } catch {
-            throw ImageDecoderError.cannotOpen
-        }
-        if data.count > maxFileBytes { throw ImageDecoderError.tooLarge }
-        if url.pathExtension.lowercased() == "svgz" {
-            return try inflateGzip(data)
-        }
-        return data
-    }
-
-    private static func nsImage(_ data: Data) throws -> NSImage {
-        guard let image = NSImage(data: data) else { throw ImageDecoderError.cannotDecode }
-        return image
-    }
-
-    /// Declared width/height/viewBox above the photo caps never reaches NSImage (a huge width hangs rasterization).
+    /// Reject excessive dimensions before asking AppKit to parse the image.
     private static func rejectOversizedDeclaration(_ data: Data) throws {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             return
@@ -138,91 +131,16 @@ enum SVGRasterizer {
             if width == nil { width = box.width }
             if height == nil { height = box.height }
         }
-        switch (width, height) {
-        case let (w?, h?):
-            try rejectIfOversized(width: w, height: h)
-        case let (w?, nil):
-            try rejectIfOversized(width: w, height: 1)
-        case let (nil, h?):
-            try rejectIfOversized(width: 1, height: h)
-        case (nil, nil):
-            break
-        }
+        try checkDimensions(width: width ?? 1, height: height ?? 1)
     }
 
-    private static func rejectIfOversized(width: Double, height: Double) throws {
+    /// Keep the per-side guard. The bitmap byte budget applies only to actual
+    /// raster allocations, since a vector drawing never allocates its whole canvas.
+    private static func checkDimensions(width: Double, height: Double) throws {
         let maxDim = Double(ImageDecoder.maxSourcePixelDimension)
-        let area = width * height * 4
-        if !width.isFinite || !height.isFinite || !area.isFinite
-            || width > maxDim || height > maxDim
-            || area > Double(ImageDecoder.maxEstimatedRGBABytes) {
+        guard width.isFinite, height.isFinite, width <= maxDim, height <= maxDim else {
             throw ImageDecoderError.tooLarge
         }
-    }
-
-    private static func pixelSize(of image: NSImage) throws -> (width: Int, height: Int) {
-        let size = image.size
-        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
-            throw ImageDecoderError.cannotDecode
-        }
-        try rejectIfOversized(width: size.width, height: size.height)
-        let width = max(1, Int(size.width.rounded()))
-        let height = max(1, Int(size.height.rounded()))
-        try rejectIfOversized(width: Double(width), height: Double(height))
-        return (width, height)
-    }
-
-    private static func rasterSize(
-        source: (width: Int, height: Int),
-        maxPixelSize: Int?,
-        full: Bool
-    ) -> (width: Int, height: Int) {
-        let sourceLong = max(source.width, source.height)
-        let targetLong: Int
-        if full {
-            targetLong = sourceLong
-        } else {
-            targetLong = min(sourceLong, max(1, maxPixelSize ?? sourceLong))
-        }
-        let scale = Double(targetLong) / Double(sourceLong)
-        return (
-            max(1, Int((Double(source.width) * scale).rounded())),
-            max(1, Int((Double(source.height) * scale).rounded()))
-        )
-    }
-
-    private static func render(_ image: NSImage, width: Int, height: Int) throws -> CGImage {
-        guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: width,
-            pixelsHigh: height,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ) else {
-            throw ImageDecoderError.cannotDecode
-        }
-        rep.size = NSSize(width: width, height: height)
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        guard let graphics = NSGraphicsContext(bitmapImageRep: rep) else {
-            throw ImageDecoderError.cannotDecode
-        }
-        NSGraphicsContext.current = graphics
-        graphics.imageInterpolation = .high
-        graphics.cgContext.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        image.draw(
-            in: NSRect(x: 0, y: 0, width: width, height: height),
-            from: .zero,
-            operation: .sourceOver,
-            fraction: 1
-        )
-        guard let cg = rep.cgImage else { throw ImageDecoderError.cannotDecode }
-        return cg
     }
 
     private static func firstSVGOpenTag(in text: String) -> String? {

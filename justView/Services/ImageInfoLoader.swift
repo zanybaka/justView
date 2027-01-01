@@ -37,7 +37,11 @@ enum ImageInfoLoader {
         var cameraLine: String?
         var exposureLine: String?
 
-        if !SupportedTypeRegistry.isVideo(url: url),
+        if SupportedTypeRegistry.isSVG(url: url) {
+            let metadata = try? ImageDecoder.metadata(url: url)
+            pixelWidth = metadata?.pixelWidth
+            pixelHeight = metadata?.pixelHeight
+        } else if !SupportedTypeRegistry.isVideo(url: url),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
             if let w = props[kCGImagePropertyPixelWidth] as? NSNumber,
@@ -54,12 +58,6 @@ enum ImageInfoLoader {
                 ?? exif[kCGImagePropertyExifDateTimeDigitized] as? String
             cameraLine = makeCameraLine(tiff: tiff, exif: exif)
             exposureLine = makeExposureLine(exif: exif)
-        }
-
-        if pixelWidth == nil, SVGRasterizer.isSVG(url: url),
-           let size = try? SVGRasterizer.sourcePixelSize(url: url) {
-            pixelWidth = size.width
-            pixelHeight = size.height
         }
 
         return ImageInfoSnapshot(

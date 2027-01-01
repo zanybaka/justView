@@ -18,8 +18,8 @@ enum ImagePrintLayout {
 
 @MainActor
 enum ImagePrinting {
-    static func printImage(cgImage: CGImage, jobTitle: String?) {
-        let view = ImagePrintView(cgImage: cgImage)
+    static func printImage(content: ImageContent, jobTitle: String?) {
+        let view = ImagePrintView(content: content)
         let printInfo = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
         printInfo.horizontalPagination = .fit
         printInfo.verticalPagination = .fit
@@ -39,11 +39,11 @@ enum ImagePrinting {
 
 @MainActor
 final class ImagePrintView: NSView {
-    private let cgImage: CGImage
+    private let content: ImageContent
 
-    init(cgImage: CGImage) {
-        self.cgImage = cgImage
-        super.init(frame: NSRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
+    init(content: ImageContent) {
+        self.content = content
+        super.init(frame: NSRect(origin: .zero, size: content.size))
     }
 
     @available(*, unavailable)
@@ -66,9 +66,10 @@ final class ImagePrintView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let printInfo = NSPrintOperation.current?.printInfo else { return }
         let printable = printInfo.imageablePageBounds
-        let imageSize = NSSize(width: cgImage.width, height: cgImage.height)
-        let dest = ImagePrintLayout.aspectFitRect(imageSize: imageSize, in: printable)
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        ctx.draw(cgImage, in: dest)
+        let dest = ImagePrintLayout.aspectFitRect(imageSize: content.size, in: printable)
+        switch content {
+        case .bitmap(let image): NSGraphicsContext.current?.cgContext.draw(image, in: dest)
+        case .svg(let image): image.draw(in: dest)
+        }
     }
 }

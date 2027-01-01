@@ -22,7 +22,7 @@ enum SupportedTypeRegistry {
         "public.heif",
         "org.webmproject.webp",
         "public.avif",
-        "public.svg-image",
+        UTType.svg.identifier,
     ]
 
     private static let movieTypes = [
@@ -31,6 +31,11 @@ enum SupportedTypeRegistry {
         "m4v": "com.apple.m4v-video",
     ]
     static let supportedUTIs = imageUTIs + movieTypes.values.sorted()
+
+    static func isSVG(url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return ext == "svg" || ext == "svgz"
+    }
 
     static func isVideo(url: URL) -> Bool {
         movieTypes[url.pathExtension.lowercased()] != nil

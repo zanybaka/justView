@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- SVG and SVGZ open in the viewer. The picture is rasterized at the size declared in the file.
+- Browse static SVG and SVGZ images alongside photos. Keep vector detail when zooming and printing.
 - Keep videos paused on their first frame while browsing in either direction, including across photos, until playback resumes.
 - Keep the selected playback speed when switching clips manually or automatically. Start each new viewing session at 1×.
 - Use Previous Video and Next Video or ⌥⌘← and ⌥⌘→ to switch clips, skip photos and wrap around the folder.

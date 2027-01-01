@@ -1,18 +1,40 @@
 import CoreGraphics
 import Foundation
 
+enum ImageContent: Sendable {
+    case bitmap(CGImage)
+    case svg(SVGImage)
+
+    var size: CGSize {
+        switch self {
+        case .bitmap(let image): CGSize(width: image.width, height: image.height)
+        case .svg(let image): image.size
+        }
+    }
+}
+
 struct DecodedImage: Sendable {
-    let cgImage: CGImage
-    /// Decoded bitmap dimensions.
-    let pixelWidth: Int
-    let pixelHeight: Int
-    /// Original file pixel dimensions from ImageIO metadata.
+    let content: ImageContent
+    /// Original pixel dimensions or the SVG canvas size at 100%.
     let sourcePixelWidth: Int
     let sourcePixelHeight: Int
     let isFullResolution: Bool
 
+    var pixelWidth: Int {
+        if case .bitmap(let bitmap) = content { return bitmap.width }
+        return sourcePixelWidth
+    }
+
+    var pixelHeight: Int {
+        if case .bitmap(let bitmap) = content { return bitmap.height }
+        return sourcePixelHeight
+    }
+
     var byteCost: Int {
-        cgImage.bytesPerRow * cgImage.height
+        switch content {
+        case .bitmap(let image): image.bytesPerRow * image.height
+        case .svg(let image): image.byteCost
+        }
     }
 
     var isDisplayAlreadyAtSourceResolution: Bool {

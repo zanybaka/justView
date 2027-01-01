@@ -145,6 +145,8 @@ final class LoadScheduler: @unchecked Sendable {
     }
 
     private func shouldSkipPrefetch(url: URL, byteLimit: Int) -> Bool {
+        // An SVG has no full-canvas bitmap. Avoid parsing it twice to estimate one.
+        if SupportedTypeRegistry.isSVG(url: url) { return false }
         guard byteLimit > 0,
               let props = try? ImageDecoder.metadata(url: url)
         else { return false }

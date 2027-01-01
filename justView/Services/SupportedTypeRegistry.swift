@@ -22,6 +22,7 @@ enum SupportedTypeRegistry {
         "public.heif",
         "org.webmproject.webp",
         "public.avif",
+        "public.svg-image",
     ]
 
     private static let movieTypes = [

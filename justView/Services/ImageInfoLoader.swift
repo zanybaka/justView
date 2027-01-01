@@ -56,6 +56,12 @@ enum ImageInfoLoader {
             exposureLine = makeExposureLine(exif: exif)
         }
 
+        if pixelWidth == nil, SVGRasterizer.isSVG(url: url),
+           let size = try? SVGRasterizer.sourcePixelSize(url: url) {
+            pixelWidth = size.width
+            pixelHeight = size.height
+        }
+
         return ImageInfoSnapshot(
             fileURL: url,
             fileName: fileName,

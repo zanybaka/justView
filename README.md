@@ -18,7 +18,7 @@ Fast native macOS photo and video viewer (Apple Silicon, macOS 15+).
 8. **Move to Trash** — **⌫** (Backspace) removes the current file immediately (no confirmation); the viewer shows the next or previous file in the folder.
 9. **Quit** — **⌘Q**, **Esc** in windowed mode outside the controls and Info, or close the viewer window.
 
-Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, and more (see Settings → default viewer).
+Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, SVG, and more (see Settings → default viewer).
 
 ## Folder browsing
 

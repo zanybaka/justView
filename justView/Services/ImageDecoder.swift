@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-enum ImageDecoderError: Error, LocalizedError {
+enum ImageDecoderError: Error, LocalizedError, Equatable {
     case cannotOpen
     case cannotDecode
     case tooLarge
@@ -40,6 +40,10 @@ enum ImageDecoder {
     #endif
 
     nonisolated static func metadata(url: URL) throws -> ImageMetadata {
+        if SVGRasterizer.isSVG(url: url) {
+            let size = try SVGRasterizer.sourcePixelSize(url: url)
+            return ImageMetadata(pixelWidth: size.width, pixelHeight: size.height)
+        }
         let props = try sourceProperties(url: url)
         return ImageMetadata(pixelWidth: props.pixelWidth, pixelHeight: props.pixelHeight)
     }
@@ -137,6 +141,9 @@ enum ImageDecoder {
         maxPixelSize: Int?,
         full: Bool
     ) throws -> DecodedImage {
+        if SVGRasterizer.isSVG(url: url) {
+            return try SVGRasterizer.decode(url: url, maxPixelSize: maxPixelSize, full: full)
+        }
         let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source = openImageSource(url: url, options: options) else {
             throw ImageDecoderError.cannotOpen

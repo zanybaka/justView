@@ -19,7 +19,7 @@ final class FormatMatrixTests: XCTestCase {
         for uti in SupportedTypeRegistry.supportedUTIs {
             XCTAssertFalse(uti.isEmpty, "empty UTI")
         }
-        XCTAssertEqual(SupportedTypeRegistry.supportedUTIs.count, 21)
+        XCTAssertEqual(SupportedTypeRegistry.supportedUTIs.count, 22)
     }
 
     private func writeTemporaryPNG() throws -> URL {

@@ -143,7 +143,7 @@ final class AudioList: NSView, NSTableViewDelegate, NSTableViewDataSource, NSSea
             guard let self, let queue = self.playback.queue else { return }
             if queue.showingFavourites {
                 self.onSourceReturn?()
-            } else if queue.isPlaylist {
+            } else if queue.isPlaylist && queue.restorable.isEmpty {
                 self.onOpen?()
             } else {
                 self.showingHidden.toggle()
@@ -248,8 +248,8 @@ final class AudioList: NSView, NSTableViewDelegate, NSTableViewDataSource, NSSea
 
     func refresh(center: Bool = false) {
         let q = playback.loading ? nil : playback.queue
-        if q?.isPlaylist == true || q?.hidden.isEmpty != false { showingHidden = false }
-        let ids = showingHidden ? q?.hidden.sorted() ?? [] : q?.visible ?? []
+        if q?.showingFavourites == true || q?.restorable.isEmpty != false { showingHidden = false }
+        let ids = showingHidden ? q?.restorable.sorted() ?? [] : q?.visible ?? []
         let query = search.stringValue
         let before = rows
         rows =
@@ -269,14 +269,15 @@ final class AudioList: NSView, NSTableViewDelegate, NSTableViewDataSource, NSSea
             (!query.isEmpty
                 ? "\(rows.count) results"
                 : showingHidden
-                    ? "Hidden in this folder"
+                    ? (q?.source.playlist == true ? "Removed from this playlist" : "Hidden in this folder")
                     : (q?.isPlaylist == true ? "Playlist" : "Folder") + "   ·   " + position)
-        let n = q?.hidden.count ?? 0
+        let n = q?.restorable.count ?? 0
         let other =
             q?.showingFavourites == true
             ? "Back"
             : q?.isPlaylist == true
-                ? "Open" : showingHidden ? "Show all" : "Hidden" + (n == 0 ? "" : " (\(n))")
+                ? (showingHidden ? "Show all" : n > 0 ? "Removed (\(n))" : "Open")
+                : showingHidden ? "Show all" : "Hidden" + (n == 0 ? "" : " (\(n))")
         hiddenButton.title = "  " + other
         hiddenButton.symbol(
             q?.isPlaylist == true || showingHidden ? "list.bullet" : "eye.slash", other, 14)

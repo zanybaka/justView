@@ -221,6 +221,7 @@ final class VideoView: NSView {
 
     @objc private func toggleMute() {
         player.isMuted.toggle()
+        preferences.videoMuted = player.isMuted
         showControls()
     }
 
@@ -243,6 +244,8 @@ final class VideoView: NSView {
     private func changeVolume(_ delta: Float) {
         player.volume = min(1, max(0, player.volume + delta))
         player.isMuted = false
+        preferences.videoVolume = player.volume
+        preferences.videoMuted = false
         showControls()
     }
 
@@ -355,6 +358,7 @@ final class VideoView: NSView {
         guard let rate = sender.representedObject as? Float, rates.contains(rate) else { return }
         let playing = player.timeControlStatus != .paused
         player.defaultRate = rate
+        preferences.videoRate = rate
         if playing { player.rate = rate }
         speed.title = rateTitle(rate)
         showControls()

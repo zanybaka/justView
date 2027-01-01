@@ -177,6 +177,34 @@ final class Preferences {
         }
     }
 
+    // Access only when opening a movie. Tests using an injected defaults suite
+    // can exercise persistence without reading or writing a viewer's settings.
+    private var videoDefaults: UserDefaults? {
+        if defaults === UserDefaults.standard && NSClassFromString("XCTestCase") != nil { return nil }
+        return defaults
+    }
+
+    var videoRate: Float {
+        get {
+            let value = videoDefaults?.float(forKey: "videoRate") ?? 1
+            return (0.5...2).contains(value) ? value : 1
+        }
+        set { videoDefaults?.set(newValue, forKey: "videoRate") }
+    }
+
+    var videoVolume: Float {
+        get {
+            let value = videoDefaults?.object(forKey: "videoVolume") as? NSNumber
+            return max(0, min(1, value?.floatValue ?? 1))
+        }
+        set { videoDefaults?.set(newValue, forKey: "videoVolume") }
+    }
+
+    var videoMuted: Bool {
+        get { videoDefaults?.bool(forKey: "videoMuted") ?? false }
+        set { videoDefaults?.set(newValue, forKey: "videoMuted") }
+    }
+
     var sparkleAutoCheck: Bool {
         get { defaults.bool(forKey: Keys.sparkleAutoCheck) }
         set { defaults.set(newValue, forKey: Keys.sparkleAutoCheck) }

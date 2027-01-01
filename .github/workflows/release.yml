@@ -16,10 +16,9 @@ jobs:
   release:
     runs-on: macos-26
     steps:
-      - name: Checkout main
+      - name: Checkout the release tag
         uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 0
 
       - name: Check Sparkle signing secret
@@ -41,7 +40,7 @@ jobs:
             echo "::error::Release tag must look like v<version>, got $TAG"
             exit 1
           fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::Tag $TAG does not point to a commit on main"
             exit 1
           fi
@@ -65,6 +64,15 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$PROJECT_BUILD" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the tagged code before packaging
+        timeout-minutes: 30
+        env:
+          TEST_RUNNER_JV_OPEN_TEST: '1'
+          TEST_RUNNER_JV_FULLSCREEN_TEST: '1'
+        run: |
+          xcodebuild -scheme justView -destination 'platform=macOS' test -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+          scripts/verify-media.sh
 
       - name: Build release zip
         run: ./scripts/release-local.sh "${{ steps.version.outputs.version }}"
@@ -118,7 +126,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          git pull --rebase origin main
+          git fetch origin main
+          git switch --detach origin/main
           URL="https://github.com/${REPOSITORY}/releases/download/${TAG}/justView-${VERSION}-macos-arm64.zip"
           python3 scripts/update-appcast.py \
             --appcast appcast.xml \

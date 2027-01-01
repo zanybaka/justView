@@ -6,15 +6,15 @@ final class ViewerView: NSView {
     var onOpenURLs: (([URL]) -> Void)?
     private let session: SessionController
     private(set) var videoView: VideoView?
-    private var videoVolume: Float = 1
-    private var videoMuted = false
-    private var videoPlaybackRate: Float = 1
+    private lazy var videoVolume = session.preferences.videoVolume
+    private lazy var videoMuted = session.preferences.videoMuted
+    private lazy var videoPlaybackRate = session.preferences.videoRate
     private var videoPausedWhileBrowsing = false
     private let imageLayer = CALayer()
     private var svgFrame = CGRect.zero
     private let gifPlayer = AnimatedGIFPlayer()
     private var tiledLayer: ImageTiledLayer?
-    private let noticeLabel = NSTextField(wrappingLabelWithString: "")
+    private var noticeLabel: NSTextField?
     /// File the zoom/pan state belongs to; kept when the same file gets a sharper bitmap.
     private var shownURL: URL?
     private var imageLayerURL: URL?
@@ -37,7 +37,6 @@ final class ViewerView: NSView {
             "frame": NSNull(),
         ]
         layer?.addSublayer(imageLayer)
-        setUpNoticeLabel()
         registerForDraggedTypes([.fileURL])
         observationTokens = [
             NotificationCenter.default.addObserver(
@@ -430,13 +429,24 @@ final class ViewerView: NSView {
         }
     }
 
-    private func setUpNoticeLabel() {
+    private func updateNotice() {
+        guard let message = session.noticeMessage else {
+            noticeLabel?.removeFromSuperview()
+            noticeLabel = nil
+            return
+        }
+        if let noticeLabel {
+            noticeLabel.stringValue = message
+            return
+        }
+        // Keep text layout and constraints off the normal photo and movie launch path.
+        let noticeLabel = NSTextField(wrappingLabelWithString: message)
+        self.noticeLabel = noticeLabel
         noticeLabel.alignment = .center
         noticeLabel.font = .systemFont(ofSize: 12)
         noticeLabel.textColor = .secondaryLabelColor
         noticeLabel.drawsBackground = true
         noticeLabel.backgroundColor = .windowBackgroundColor
-        noticeLabel.isHidden = true
         noticeLabel.wantsLayer = true
         noticeLabel.layer?.zPosition = 1
         noticeLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -447,11 +457,6 @@ final class ViewerView: NSView {
             noticeLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
             noticeLabel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -24),
         ])
-    }
-
-    private func updateNotice() {
-        noticeLabel.stringValue = session.noticeMessage ?? ""
-        noticeLabel.isHidden = session.noticeMessage == nil
     }
 
     private func effectiveScale() -> CGFloat {

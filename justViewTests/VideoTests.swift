@@ -209,6 +209,7 @@ final class VideoTests: XCTestCase {
         try await waitUntil { viewer.videoView?.controls != nil && session.folderIndex != nil }
         let initial = try XCTUnwrap(viewer.videoView)
         let next = try XCTUnwrap(transport().last)
+        XCTAssertEqual(initial.player.defaultRate, 1)
         initial.player.pause()
         initial.player.isMuted = true
         let speed = NSMenuItem()
@@ -264,7 +265,7 @@ final class VideoTests: XCTestCase {
         let freshViewer = ViewerView(session: freshSession)
         defer { freshViewer.stopVideo() }
         freshSession.open(url: a, preferences: prefs)
-        XCTAssertEqual(freshViewer.videoView?.player.defaultRate, 1)
+        XCTAssertEqual(freshViewer.videoView?.player.defaultRate, 1.5)
     }
 
     func testManualFileNavigationKeepsPauseButExplicitOpenPlays() async throws {
@@ -675,6 +676,35 @@ final class VideoTests: XCTestCase {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
             window.sendEvent(event)
         }
+    }
+
+    func testLaunchMenusAndOnDemandFolderWarning() async throws {
+        let menu = try XCTUnwrap(NSApp.mainMenu)
+        let file = try XCTUnwrap(menu.items.compactMap(\.submenu).first { $0.title == "File" })
+        XCTAssertEqual(file.item(withTitle: "Open…")?.keyEquivalent, "o")
+        XCTAssertTrue(file.item(withTitle: "Resume Last Audio")?.target === NSApp.delegate)
+        XCTAssertEqual(NSApp.windowsMenu?.item(withTitle: "Close")?.keyEquivalent, "w")
+
+        let url = try folder().appendingPathComponent("clip.mp4")
+        try await VideoFixture.write(to: url)
+        let prefs = try isolatedPreferences()
+        let session = SessionController(preferences: prefs)
+        let viewer = ViewerView(session: session)
+        defer { viewer.stopVideo() }
+        func notices() -> [NSTextField] { viewer.subviews.compactMap { $0 as? NSTextField } }
+
+        session.open(url: url, preferences: prefs)
+        let video = try XCTUnwrap(viewer.videoView)
+        XCTAssertTrue(notices().isEmpty)
+        session.folderListingFailed(for: url)
+        try await waitUntil { notices().count == 1 }
+        let notice = try XCTUnwrap(notices().first)
+        XCTAssertEqual(notice.stringValue, session.noticeMessage)
+        XCTAssertFalse(notice.isHidden)
+        XCTAssertTrue(viewer.videoView === video)
+        session.open(url: url, preferences: prefs)
+        XCTAssertNil(notice.superview)
+        XCTAssertTrue(notices().isEmpty)
     }
 
     func testInitialVideoAndSmoothTimeline() async throws {

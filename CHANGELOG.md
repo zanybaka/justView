@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2027-01-01
+
+- Remember audio favourites, folder hides, playlist removals, recent sources, playback position and sidebar visibility locally. Use File → Resume Last Audio to continue listening.
+- Save volume and speed separately for music and video. Remember video mute across launches.
+- Choose Still, Live spectrum or Ambient in the appearance menu. Animate rye and clouds in Перелесок and watch for a passing train.
+- Begin preparing the first photo or video before building menus. Create the folder access warning only when needed.
+- Check photo and video startup against 0.2.0 and pre-audio, plus audio startup, CPU, peak memory and window snapshots before release.
+
 ## 0.2.0 — 2027-01-01
 
 ### Audio

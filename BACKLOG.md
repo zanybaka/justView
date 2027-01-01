@@ -444,3 +444,75 @@ Depends on: MEDIA-001
 Agent: auto
 Docs: docs/audio.md
 Verify: Native pointer checks, screenshots and XCTest
+
+## Phase 11 — Media regression checks, persistent library and sound-driven visuals
+
+- [x] MEDIA-004 Guard every release against media regressions
+Task Context: Benchmark Release startup against 3296c59 and pre-audio with generated samples. Keep tests and matching commit mandatory before publishing. Label: ignore-automation.
+Task DOD: Fail on any timeout, median above +5% or p90 above +10%. Record wall time, audio startup, CPU and peak RSS. Check the rendered appearance and desktop scenarios.
+Priority: P2
+Size: L
+Depends on: MEDIA-003
+Agent: auto
+Docs: docs/audio.md, README.Dev.md
+Verify: Release checks, snapshot and desktop tests
+
+- [x] AUDIO-014 Store the library in SQLite
+Task Context: Open on demand for audio only. Identify tracks across moves and duplicates, collect global favourites and remember source edits.
+Task DOD: Restart with a renamed file, a hidden neighbour and repeated playlist entries. Restore edits without modifying the M3U. Handle inaccessible storage.
+Priority: P2
+Size: L
+Depends on: MEDIA-004
+Agent: auto
+Docs: docs/audio.md, README.Dev.md
+Verify: SQLite reopen and queue tests
+
+- [x] AUDIO-015 Resume playback and remember controls
+Task Context: Keep independent audio and video volume and speed. Remember sidebar, last source and track, history and playback position. Explicit file opens win.
+Task DOD: Verify restart, command-Q, seek, track change and completed playback. Never open an audio session during a photo or movie launch.
+Priority: P2
+Size: L
+Depends on: AUDIO-014
+Agent: auto
+Docs: docs/audio.md, README.Dev.md
+Verify: Reopen tests and installed app
+
+- [x] AUDIO-016 Offer still, live and ambient visualization
+Task Context: Analyse real audio in the active audio player only. Save the choice and avoid unnecessary waveform reads.
+Task DOD: Check distinct tones, pause, seek, end, hidden windows and reduced motion. No synthetic levels or continuous redraw for a still style.
+Priority: P2
+Size: L
+Depends on: AUDIO-015
+Agent: auto
+Docs: docs/audio.md, README.Dev.md
+Verify: Signal and AppKit tests
+
+- [x] AUDIO-017 Animate the birch grove
+Task Context: Show rye, moving clouds and an occasional train. Keep a still option. No angular shadow.
+Task DOD: Render distinct wind frames, maintain stable controls, check train arrival every 300–600 seconds of active playback.
+Priority: P2
+Size: L
+Depends on: AUDIO-016
+Agent: auto
+Docs: docs/audio.md, README.Dev.md
+Verify: Rendered checks and deterministic clock tests
+
+- [x] MEDIA-005 Compare the final build with both baselines
+Task Context: Exercise all formats on this Mac and report timing and resource results. Label: ignore-automation.
+Task DOD: Run full desktop tests, compare first frames against both references, measure audio vs 0.2.0 and verify installed Release.
+Priority: P2
+Size: L
+Depends on: AUDIO-017
+Agent: auto
+Docs: docs/audio.md, README.Dev.md
+Verify: scripts/verify-media.sh and local verification
+
+- [x] MEDIA-006 Trace and reduce MP4 first-frame latency
+Task Context: HD MP4 took 5–9 ms longer than 0.2.0 in three runs. Isolate launch, viewer setup and frame readiness. Label: ignore-automation.
+Task DOD: Compare the unchanged and optimized Release binaries on identical clips. Keep the existing first-frame marker, speed, mute, pause and mixed navigation. Report median and p90 against 0.2.0 and pre-audio for both photos and all three video formats.
+Priority: P2
+Size: L
+Depends on: MEDIA-005
+Agent: auto
+Docs: docs/video.md, README.Dev.md
+Verify: Stage timings, desktop XCTest and Release comparisons

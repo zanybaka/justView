@@ -20,7 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        setupMenus()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -47,6 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if initialFiles.isEmpty, let url = launchURLs?.first, AudioSource.canOpen(url) {
             controller.openAudio(url)
         }
+        // Let the first decode or AVPlayer preparation overlap menu construction.
+        // Install shortcuts synchronously before showing the window.
+        setupMenus()
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -162,6 +164,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         session.open(url: first, preferences: preferences, batchURLs: ordered)
     }
 
+    @objc private func resumeAudio() {
+        let library = windowController?.audioView?.playback.library ?? AudioLibrary()
+        if let url = library.history().first { openFiles([url]) }
+        else { chooseSource(.file) }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        windowController?.audioView?.playback.checkpoint()
+    }
+
     private func terminateAll() {
         for window in NSApp.windows {
             window.orderOut(nil)
@@ -203,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         playlistItem.keyEquivalentModifierMask = [.command, .shift]
         playlistItem.target = self
         fileMenu.addItem(playlistItem)
+        fileMenu.addItem(withTitle: "Resume Last Audio", action: #selector(resumeAudio), keyEquivalent: "").target = self
         let printItem = NSMenuItem(title: "Print…", action: #selector(printDocument(_:)), keyEquivalent: "p")
         printItem.target = self
         fileMenu.addItem(printItem)

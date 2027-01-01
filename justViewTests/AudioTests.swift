@@ -185,6 +185,10 @@ final class AudioTests: XCTestCase {
         try await waitFor {
             p.queue?.visible.count == 3 && p.player.currentTime().seconds > 0.04 && p.levels.count == 90
         }
+        // A direct open is remembered even if the directory scan was superseded.
+        XCTAssertEqual(p.queue?.current, 2)
+        p.select(0)
+        try await waitFor { p.player.currentTime().seconds > 0.04 && p.duration > 3.9 }
         XCTAssertEqual(p.queue?.current, 0)
         p.toggle()
         p.seek(1)
@@ -242,6 +246,7 @@ final class AudioTests: XCTestCase {
             view.close()
             window.orderOut(nil)
         }
+        view.applyStyle(.minimal, persist: false)
         view.open(root)
         try await waitFor { view.list.rows.count == 3 && view.playback.levels.count == 90 }
         for size in [NSSize(width: 825, height: 530), NSSize(width: 1440, height: 932)] {
@@ -546,5 +551,213 @@ final class AudioTests: XCTestCase {
         p.toggle()
         try await Task.sleep(for: .milliseconds(180))
         XCTAssertEqual(view.bars.values, shape)
+    }
+}
+
+extension AudioTests {
+    func testLibraryPersistsAcrossPlayersAndSourceChanges() async throws {
+        let root = try fixtures()
+        let other = try fixtures()
+        let path = root.appendingPathComponent("test.sqlite").path
+        let track = root.appendingPathComponent("Track 2.wav")
+        let renamed = root.appendingPathComponent("New name.wav")
+        do {
+            let p = AudioPlayback(library: AudioLibrary(path: path))
+            defer { p.close() }
+            p.player.isMuted = true
+            p.open(track)
+            try await waitFor { !p.loading && p.duration > 0 && p.player.rate > 0 }
+            p.toggle()
+            p.setRate(1.75)
+            p.setVolume(0.27)
+            p.library.set("sidebarHidden", "1")
+            p.edit {
+                $0.toggleFavourite(1)
+                $0.dismiss(0)
+            }
+            p.seek(1.75)
+            XCTAssertFalse(p.library.failed)
+        }
+        try FileManager.default.moveItem(at: track, to: renamed)
+        let p = AudioPlayback(library: AudioLibrary(path: path))
+        defer { p.close() }
+        p.player.isMuted = true
+        XCTAssertEqual(p.rate, 1.75)
+        XCTAssertEqual(p.player.volume, 0.27, accuracy: 0.01)
+        XCTAssertEqual(p.library.setting("sidebarHidden"), "1")
+        XCTAssertEqual(p.library.history().first?.lastPathComponent, root.lastPathComponent)
+        p.open(root)
+        try await waitFor { !p.loading && p.player.currentTime().seconds > 0.1 }
+        XCTAssertEqual(p.queue?.url?.lastPathComponent, renamed.lastPathComponent)
+        XCTAssertGreaterThan(p.player.currentTime().seconds, 1.6)
+        XCTAssertEqual(p.queue?.visible.count, 2)
+        XCTAssertEqual(p.queue?.favourites.count, 1)
+        p.open(other)
+        try await waitFor { !p.loading }
+        XCTAssertEqual(p.queue?.visible.count, 3)
+        p.edit { $0.toggleFavourites() }
+        XCTAssertEqual(p.queue?.url?.lastPathComponent, renamed.lastPathComponent)
+        p.edit { $0.toggleFavourite($0.current!) }
+        p.open(root.appendingPathComponent("Track 10.wav"))
+        try await waitFor { !p.loading }
+        XCTAssertTrue(p.queue?.favourites.isEmpty == true)
+        XCTAssertEqual(p.queue?.url?.lastPathComponent, "Track 10.wav")
+    }
+
+    func testPlaylistEditsKeepDuplicatesAndOriginalBytes() async throws {
+        let root = try fixtures()
+        let path = root.appendingPathComponent("library.sqlite").path
+        let playlist = root.appendingPathComponent("local.m3u8")
+        let contents = Data("Track 1.wav\nTrack 1.wav\nTrack 2.wav\n".utf8)
+        try contents.write(to: playlist)
+        for pass in 0..<3 {
+            let p = AudioPlayback(library: AudioLibrary(path: path))
+            defer { p.close() }
+            p.player.isMuted = true
+            p.open(playlist)
+            try await waitFor { !p.loading }
+            switch pass {
+            case 0:
+                p.edit {
+                    $0.toggleFavourite(1)
+                    $0.dismiss(0)
+                }
+                XCTAssertEqual(p.queue?.current, 1)
+            case 1:
+                XCTAssertEqual(p.queue?.visible, [1, 2])
+                XCTAssertEqual(p.queue?.current, 1)
+                XCTAssertTrue(p.queue?.isFavourite(1) == true)
+                p.edit { $0.restore(0) }
+            default:
+                XCTAssertEqual(p.queue?.visible, [0, 1, 2])
+                XCTAssertTrue(p.queue?.isFavourite(0) == true)
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: playlist), contents)
+    }
+
+    func testReopenViewAndResetAtNaturalEnd() async throws {
+        let root = try fixtures()
+        let path = root.appendingPathComponent("audio.sqlite").path
+        let track = root.appendingPathComponent("Track 10.wav")
+        let frame = NSRect(x: 0, y: 0, width: 1120, height: 670)
+        do {
+            let view = AudioView(frame: frame, library: AudioLibrary(path: path))
+            defer { view.close() }
+            view.playback.player.isMuted = true
+            view.open(track)
+            XCTAssertFalse(view.list.isHidden)
+            view.setMotion(.ambient)
+            let panel = try XCTUnwrap(
+                view.subviews.compactMap { $0 as? AudioButton }.first { $0.toolTip == "Toggle list" })
+            panel.performClick(nil)
+            XCTAssertTrue(view.list.isHidden)
+            try await waitFor { !view.playback.loading && view.playback.duration > 0 }
+            view.playback.seek(3.65)
+            try await waitFor { !view.playback.playing }
+        }
+        let view = AudioView(frame: frame, library: AudioLibrary(path: path))
+        defer { view.close() }
+        view.playback.player.isMuted = true
+        view.open(root)
+        XCTAssertTrue(view.list.isHidden)
+        XCTAssertEqual(view.motion, .ambient)
+        XCTAssertEqual(view.playback.library.position(AudioLibrary.identity(track)), 0)
+        try await waitFor { !view.playback.loading }
+        XCTAssertEqual(view.playback.queue?.url?.lastPathComponent, track.lastPathComponent)
+    }
+
+    func testUnavailableLibraryKeepsPlaybackWorking() async throws {
+        let root = try fixtures()
+        let p = AudioPlayback(library: AudioLibrary(path: root.path))
+        defer { p.close() }
+        XCTAssertTrue(p.library.failed)
+        p.player.isMuted = true
+        p.open(root)
+        try await waitFor { !p.loading && p.player.currentTime().seconds > 0 }
+        p.edit { $0.toggleFavourite(1) }
+        XCTAssertEqual(p.queue?.favourites, [1])
+    }
+
+    func testMoviePreferencesPersistIndependently() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = Preferences(defaults: defaults)
+        prefs.videoVolume = 0
+        prefs.videoRate = 1.25
+        prefs.videoMuted = true
+        let restored = Preferences(defaults: defaults)
+        XCTAssertEqual(restored.videoVolume, 0)
+        XCTAssertTrue(restored.videoMuted)
+        XCTAssertEqual(restored.videoRate, 1.25)
+    }
+}
+
+extension AudioTests {
+    func testRealSpectrumFollowsSeekAndStops() async throws {
+        let root = try fixtures()
+        let input = root.appendingPathComponent("Signal.wav")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100))
+        buffer.frameLength = 44100
+        do {
+            let file = try AVAudioFile(forWriting: input, settings: format.settings)
+            let data = try XCTUnwrap(buffer.floatChannelData?[0])
+            for hz in [160.0, 4800.0] {
+                for i in 0..<44100 { data[i] = Float(0.5 * sin(2 * Double.pi * hz * Double(i) / 44100)) }
+                for _ in 0..<4 { try file.write(from: buffer) }
+            }
+        }
+        let p = AudioPlayback(library: AudioLibrary(path: ":memory:"))
+        defer { p.close() }
+        p.player.isMuted = true
+        p.configureVisual(motion: .live, landscape: false)
+        p.open(input)
+        func peak() -> Int {
+            let bars = p.spectrum?.bands(at: p.player.currentTime().seconds) ?? []
+            guard let val = bars.max(), val > 0.3 else { return -1 }
+            return bars.firstIndex(of: val) ?? -1
+        }
+        try await waitFor { (6...15).contains(peak()) }
+        XCTAssertEqual(p.levels.count, 0)
+        p.seek(5)
+        try await waitFor { (34...42).contains(peak()) }
+        p.toggle()
+        p.configureVisual(motion: .still, landscape: true)
+        XCTAssertNil(p.spectrum)
+        XCTAssertTrue(p.levels.isEmpty)
+        p.configureVisual(motion: .still, landscape: false)
+        try await waitFor { p.levels.count == 90 }
+    }
+
+    func testTrainAndWindFollowActiveClock() throws {
+        let canvas = AudioCanvas(frame: NSRect(x: 0, y: 0, width: 825, height: 530))
+        canvas.style = .grove
+        canvas.clock = GroveClock(firstTrain: 300)
+        canvas.advance(seconds: 50, bass: 1)
+        XCTAssertEqual(canvas.clock.elapsed, 0)
+        canvas.animated = true
+        func render() throws -> Data {
+            let rep = try XCTUnwrap(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+            canvas.cacheDisplay(in: canvas.bounds, to: rep)
+            return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        }
+        let a = try render()
+        canvas.advance(seconds: 1, bass: 0.6)
+        XCTAssertNotEqual(a, try render())
+        canvas.advance(seconds: 298, bass: 0.4)
+        XCTAssertNil(canvas.clock.train)
+        canvas.advance(seconds: 12, bass: 0.2)
+        XCTAssertEqual(canvas.clock.train, 0.5)
+        let train = try render()
+        canvas.clock = GroveClock(firstTrain: 550)
+        canvas.advance(seconds: 311, bass: 0.2)
+        XCTAssertNotEqual(train, try render())
+        for _ in 0..<20 {
+            let before = canvas.clock.nextTrain
+            canvas.advance(seconds: before - canvas.clock.elapsed + 23, bass: 0)
+            XCTAssertTrue((300...600).contains(canvas.clock.nextTrain - before))
+        }
     }
 }

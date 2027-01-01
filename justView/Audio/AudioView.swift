@@ -11,9 +11,16 @@ final class AudioView: NSView {
     let bars = AudioBars()
     private var renderedRevision: Int?
     private var renderedStyle: AudioStyle?
+    private(set) var motion = AudioMotion.still
+    private var smooth = [CGFloat]()
+    private var lastDraw: CFTimeInterval?
+    private var reduceObserver: NSObjectProtocol?
+    private var effectiveMotion: AudioMotion {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .still : motion
+    }
     var onOpenURLs: (([URL]) -> Void)?
     var chooseSource: ((AudioOpenKind) -> Void)?
-    let playback = AudioPlayback()
+    let playback: AudioPlayback
     private(set) lazy var list = AudioList(playback)
     private let openButton = AudioTextButton("folder", "Open", 16, text: "Open")
     private let visual = AudioButton("circle.lefthalf.filled", "Appearance")
@@ -42,7 +49,10 @@ final class AudioView: NSView {
     private var allButtons: [AudioButton] { [openButton, visual, fullscreen, panel] + transport }
     override var acceptsFirstResponder: Bool { true }
 
-    override init(frame: NSRect) {
+    override convenience init(frame: NSRect) { self.init(frame: frame, library: AudioLibrary()) }
+
+    init(frame: NSRect, library: AudioLibrary) {
+        playback = AudioPlayback(library: library)
         super.init(frame: frame)
         wantsLayer = true
         registerForDraggedTypes([.fileURL])
@@ -97,13 +107,20 @@ final class AudioView: NSView {
         playback.onSource = { [weak self] in self?.list.load($0) }
         playback.onMessage = { [weak self] in self?.showMessage($0) }
         playback.onProgress = { [weak self] in self?.progress($0, $1) }
+        motion = AudioMotion(rawValue: playback.library.setting("motion") ?? "") ?? .still
+        reduceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.configureMotion() }
+        }
         applyStyle(style, persist: false)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     func open(_ url: URL) {
         notice.isHidden = true
-        list.isHidden = false
+        list.isHidden = playback.library.setting("sidebarHidden") == "1"
+        volume.symbol(playback.player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill", "Volume", 18)
         list.reset()
         playback.open(url)
         if route == nil {
@@ -115,6 +132,8 @@ final class AudioView: NSView {
     }
 
     func close() {
+        if let reduceObserver { NSWorkspace.shared.notificationCenter.removeObserver(reduceObserver) }
+        reduceObserver = nil
         popover?.close()
         noticeTask?.cancel()
         list.reset()
@@ -142,10 +161,26 @@ final class AudioView: NSView {
         play.contentTintColor =
             minimal ? .white : NSColor(srgbRed: 0.06, green: 0.15, blue: 0.2, alpha: 1)
         timeline.trackFillColor = minimal ? .controlAccentColor : .white
+        configureMotion()
+    }
+
+    func setMotion(_ mode: AudioMotion) {
+        motion = mode
+        playback.library.set("motion", mode.rawValue)
+        configureMotion()
+    }
+
+    private func configureMotion() {
+        lastDraw = nil
+        smooth = []
+        renderedStyle = nil
+        background.animated = effectiveMotion != .still
+        playback.configureVisual(motion: effectiveMotion, landscape: style.isLandscape)
         refresh()
     }
 
     private func refresh() {
+        if !playback.playing { lastDraw = nil }
         let url = playback.queue?.url
         let current = playback.queue?.current
         let cached = list.cachedTags(for: current)
@@ -162,6 +197,7 @@ final class AudioView: NSView {
         window?.title = url?.lastPathComponent ?? "justView"
         if playback.visualReady || url == nil && !playback.loading,
             renderedRevision != playback.revision || renderedStyle != style
+                || (effectiveMotion == .still && !style.isLandscape && bars.values != playback.levels)
         {
             presentVisual(tags)
         }
@@ -184,20 +220,60 @@ final class AudioView: NSView {
                 surface.layer?.add(fade, forKey: "audioCrossfade")
             }
         }
+        if renderedRevision != playback.revision { smooth = [] }
         renderedRevision = playback.revision
         renderedStyle = style
         background.style = style
         background.cover = tags.art
-        bars.values = !style.isLandscape && tags.art == nil ? playback.levels : []
-        artwork.image = style.isLandscape ? nil : tags.art.map { NSImage(cgImage: $0, size: .zero) }
+        if style.isLandscape {
+            bars.values = []
+        } else if effectiveMotion == .still {
+            bars.values = tags.art == nil ? playback.levels : []
+        } else {
+            bars.values = smooth
+        }
+        artwork.image =
+            style.isLandscape || effectiveMotion != .still
+            ? nil : tags.art.map { NSImage(cgImage: $0, size: .zero) }
     }
 
     private func progress(_ seconds: Double, _ duration: Double) {
+        if playback.motion != .still { animate(at: seconds) }
         elapsed.stringValue = audioTime(seconds)
         total.stringValue = audioTime(duration)
         timeline.isEnabled = duration > 0
         if !timeline.isHighlighted { timeline.doubleValue = duration > 0 ? seconds / duration : 0 }
     }
+    private func animate(at seconds: Double) {
+        guard playback.playing, playback.player.timeControlStatus == .playing,
+            let window, window.occlusionState.contains(.visible), !window.isMiniaturized
+        else {
+            lastDraw = nil
+            return
+        }
+        let now = CACurrentMediaTime()
+        let dt = min(0.12, now - (lastDraw ?? now - 0.04))
+        guard dt >= (style.isLandscape ? 1.0 / 25 : 1.0 / 35) else { return }
+        lastDraw = now
+        let live = playback.motion == .live
+        if let next = playback.spectrum?.bands(at: seconds) {
+            if smooth.count != next.count { smooth = next }
+            for i in next.indices {
+                let attack = next[i] > smooth[i]
+                let tau = live ? (attack ? 0.035 : 0.18) : (attack ? 0.32 : 0.85)
+                let neighbours = next[max(0, i - 2)...min(i + 2, next.count - 1)]
+                let value = live ? next[i] : neighbours.reduce(0, +) / CGFloat(neighbours.count)
+                smooth[i] += (value - smooth[i]) * (1 - exp(-dt / tau))
+            }
+        }
+        if style.isLandscape {
+            let bass = smooth.prefix(12).reduce(0, +) / 12
+            background.advance(seconds: dt, bass: bass)
+        } else if !smooth.isEmpty {
+            bars.values = smooth
+        }
+    }
+
     @objc private func scrub() { playback.seek(timeline.doubleValue * playback.duration) }
     private func seekBy(_ delta: Double) {
         playback.seek(playback.player.currentTime().seconds + delta)
@@ -279,6 +355,7 @@ final class AudioView: NSView {
 
     private func toggleList() {
         list.isHidden.toggle()
+        playback.library.set("sidebarHidden", list.isHidden ? "1" : "0")
         window?.makeFirstResponder(self)
         needsLayout = true
         if !list.isHidden {
@@ -295,11 +372,6 @@ final class AudioView: NSView {
         let menu = NSMenu()
         for (i, text) in items.enumerated() {
             let item = menu.addItem(withTitle: text, action: action, keyEquivalent: "")
-            if text.hasPrefix("Favourites (") {
-                item.image = NSImage(
-                    systemSymbolName: playback.queue?.favourites.isEmpty == false ? "heart.fill" : "heart",
-                    accessibilityDescription: "Favourites")
-            }
             item.tag = i
             item.target = self
             if text == selected { item.state = .on }
@@ -313,7 +385,31 @@ final class AudioView: NSView {
             choices.append(
                 q.showingFavourites ? "Back to \(q.source.name)" : "Favourites (\(q.favourites.count))")
         }
-        menu(openButton, choices, action: #selector(openChoice))
+        let history = playback.library.history()
+        let sourceMenu = NSMenu()
+        for (i, title) in choices.enumerated() {
+            let item = sourceMenu.addItem(withTitle: title, action: #selector(openChoice), keyEquivalent: "")
+            item.tag = i
+            item.target = self
+            if i == 3 { item.image = NSImage(systemSymbolName: "heart", accessibilityDescription: nil) }
+        }
+        if !history.isEmpty {
+            let recent = NSMenu()
+            for url in history {
+                let item = recent.addItem(
+                    withTitle: url.lastPathComponent, action: #selector(openRecent(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = url
+                item.toolTip = url.path
+            }
+            sourceMenu.addItem(.separator())
+            sourceMenu.addItem(withTitle: "Recent Audio", action: nil, keyEquivalent: "").submenu = recent
+        }
+        sourceMenu.popUp(
+            positioning: nil, at: .init(x: openButton.frame.minX, y: openButton.frame.maxY + 5), in: self)
+    }
+    @objc private func openRecent(_ item: NSMenuItem) {
+        if let url = item.representedObject as? URL { open(url) }
     }
     @objc private func openChoice(_ item: NSMenuItem) {
         if item.tag == 3 {
@@ -327,10 +423,25 @@ final class AudioView: NSView {
         }
     }
     private func styleMenu() {
-        menu(
-            visual, AudioStyle.allCases.map(\.rawValue), selected: style.rawValue,
-            action: #selector(setVisual))
+        let menu = NSMenu()
+        for (i, style) in AudioStyle.allCases.enumerated() {
+            let item = menu.addItem(withTitle: style.rawValue, action: #selector(setVisual), keyEquivalent: "")
+            item.tag = i
+            item.target = self
+            item.state = style == self.style ? .on : .off
+        }
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: "Visualization"))
+        for (i, mode) in AudioMotion.allCases.enumerated() {
+            let item = menu.addItem(
+                withTitle: mode.rawValue, action: #selector(chooseMotion), keyEquivalent: "")
+            item.tag = i
+            item.target = self
+            item.state = mode == motion ? .on : .off
+        }
+        menu.popUp(positioning: nil, at: .init(x: visual.frame.minX, y: visual.frame.maxY + 5), in: self)
     }
+    @objc private func chooseMotion(_ item: NSMenuItem) { setMotion(AudioMotion.allCases[item.tag]) }
     @objc private func setVisual(_ item: NSMenuItem) { applyStyle(AudioStyle.allCases[item.tag]) }
     private static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     private func rates() {
@@ -355,7 +466,7 @@ final class AudioView: NSView {
         pop.show(relativeTo: volume.bounds, of: volume, preferredEdge: .maxY)
     }
     @objc private func setVolume(_ slider: NSSlider) {
-        playback.player.volume = slider.floatValue
+        playback.setVolume(slider.floatValue)
         volume.symbol(
             slider.floatValue == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill", "Volume", 18)
     }

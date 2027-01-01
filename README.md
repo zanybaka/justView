@@ -22,15 +22,19 @@ Supported image formats include JPEG, PNG, HEIC, WebP, AVIF, GIF, TIFF, SVG and 
 
 ## Local audio
 
-Use **File → Open…** (⌘O), Finder's **Open With** or drag a track into the window. Playback starts on that track and the list shows its neighbours. Choose **Open Audio Folder…** (⇧⌘O) to start from the first audio file in Finder name order, or **Open Playlist…** (⇧⌘P) to follow a local M3U or M3U8. Folder playback stays at one level. Supported extensions are MP3, M4A, AAC, WAV, AIFF, AIF, FLAC and CAF. Playback depends on the system codec.
+Use **File → Open…** (⌘O), Finder's **Open With** or drag a track into the window. Playback starts on that track and the list shows its neighbours. Choose **Open Audio Folder…** (⇧⌘O) to play a folder in Finder name order, or **Open Playlist…** (⇧⌘P) to follow a local M3U or M3U8. Folder playback stays at one level. Supported extensions are MP3, M4A, AAC, WAV, AIFF, AIF, FLAC and CAF. Playback depends on the system codec.
 
-- Use the half-filled circle to switch styles. **Minimal** follows the system appearance and is the default for new users. **Poster** picks a solid background colour from the artwork. Both show a still overview of the recording when a track has no cover.
-- **Sunset** and **Перелесок** replace the cover with mountains or a birch grove. Your choice is saved. **L** shows or hides the queue and **F** toggles full screen.
+- Use the half-filled circle to switch styles. **Minimal** follows the system appearance and is the default for new users. **Poster** picks a solid background colour from the artwork. In **Still** mode, tracks without a cover show a fixed overview of the recording.
+- **Sunset** and **Перелесок** replace the cover with mountains or a birch grove. Choose **Live spectrum** for a fast response to the music or **Ambient** for smoother motion. In Перелесок the rye sways, clouds drift and a train passes every 5–10 minutes of visible playback. **Still** is the default. Reduce Motion also pauses the animation.
+- **L** shows or hides the queue and **F** toggles full screen.
 - In both players, pointing at a time or volume slider previews the position. AirPlay highlights on hover and opens the system output picker.
 - **Space** pauses or resumes. **←** and **→** seek 15 seconds. **⌘←** and **⌘→** change tracks. **↑**, **↓** and **Return** pick a track. **⌘F** searches the list.
-- The eye hides a track until you open a new source. Use **Hidden** to restore it. The trash button asks before moving a file to the macOS Trash.
-- In a playlist, minus removes one occurrence from the current queue. **⌘Z** undoes the last list edit. The original playlist stays unchanged.
-- Click the heart in the player or on any row to add or remove a favourite. A filled pink heart marks a saved entry. **Open → Favourites** plays the selection for the current source. Switch back from the same menu.
+- The eye hides a track in its folder, including on later visits. Use **Hidden** to restore it. The trash button asks before moving a file to the macOS Trash.
+- In a playlist, minus removes one occurrence. **Removed** restores entries even after a restart. **⌘Z** undoes the last list edit. The original playlist stays unchanged.
+- Click the heart in the player or on any row to add or remove a favourite. A filled pink heart marks a saved entry. **Open → Favourites** plays favourites from all folders and playlists. Switch back from the same menu.
+- Reopen a folder or playlist to continue the last track at its saved position. Opening a specific track in Finder selects it directly. Completed tracks start at the beginning.
+- **File → Resume Last Audio** returns to the last available source. **Open → Recent Audio** shows recent sources. The player remembers volume, speed, appearance, motion and sidebar visibility.
+- The local library lives at `~/Library/Application Support/justView/Library.sqlite3`. Closing justView before copying the library ensures that the database and any adjacent WAL files stay together.
 
 Photo and movie browsing skips audio in every browsing mode. [Audio implementation and checks](docs/audio.md).
 
@@ -110,8 +114,8 @@ Controls stay visible when paused, focused, hovered or choosing a route.
 During playback they hide after three seconds of inactivity. In full screen the cursor hides with them. Move the pointer to bring both back.
 
 Playback speed, volume and mute carry over when you switch videos manually or
-use **Play Next Video**, even if you browse photos in between. Each new
-viewing session starts at 1×. **Backspace immediately moves
+use **Play Next Video**, even if you browse photos in between. Video remembers
+these settings across launches independently of audio. **Backspace immediately moves
 the selected photo or video to Trash.**
 
 ## Folder access

@@ -18,11 +18,41 @@
 - **Manual release fallback:** bump the versions, `./scripts/release-local.sh <version>`, sign the zip with `sign_update`, `gh release create v<version> dist/justView-<version>-macos-arm64.zip`, then `python3 scripts/update-appcast.py --appcast appcast.xml --version <version> --build <build> --url <release-zip-url> --signature <edSignature> --length <bytes>`.
 - **Instruments:** not run in CI — manual checklist below.
 
-## Audio regression
+## Media regression checks
 
-See [audio checks](docs/audio.md) for the pre-audio reference, fixtures and launch measurements. Use the same tag for photos and movies. The audio tests generate silent files locally.
+Run `scripts/verify-media.sh` on a logged-in Mac with a full Git checkout.
+It builds the working tree, 0.2.0 (3296c59) and pre-audio (6eb6c5a) as separate
+Release apps, then checks launch latency, muted audio startup and resource use,
+AppKit snapshots and timeout diagnostics. Set `JV_TRIALS=24` for a longer photo and movie run. The audio check always runs 24 trials per version.
+See [audio checks](docs/audio.md) for the thresholds and desktop XCTest command.
+CI compares on pushes to main. The release workflow checks out the tagged tree
+and runs desktop tests and comparisons before signing the archive.
 
-## Video and photo regression
+For iteration, set `JV_CHECK_DIR` to an empty temporary directory outside
+the checkout. Run the script with `--prepare`, rebuild changes with
+`--candidate`, then use `--measure` with that same directory.
+
+For a focused MP4 comparison, keep a copy of the previous Release bundle,
+let both directories settle, and use the same local clip for every launch.
+For example, after preparing the reference builds above, run
+
+```bash
+python3 scripts/benchmark-media.py "$NEW" --baseline "$PREVIOUS" --compare-video \
+  --video-only --video "$JV_CHECK_DIR/media/hd.mp4" --trials 36
+```
+
+With three builds, every six rounds cover all six launch orders.
+Each build appears twice in each position and follows both other builds
+equally often. Use a multiple of six trials for this comparison.
+
+The runner reports the median of candidate minus reference within each
+round, separately for total time, time inside the app and the remainder.
+A negative number means a faster candidate. Medians of differences can
+differ from differences of medians. The +5% median and +10% p90 release
+checks still compare the full distributions. To assess noise, pass the
+same app for both arguments and repeat the run.
+
+## Additional comparisons with a published release
 
 See [design and checks](docs/video.md) and [tasks](BACKLOG.md). Run XCTest first.
 For photo comparisons use the latest published release from GitHub. Verify the

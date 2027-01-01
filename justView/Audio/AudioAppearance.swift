@@ -12,6 +12,22 @@ enum AudioStyle: String, CaseIterable {
     }
 }
 
+/// Time advances only while the scene is visible and playing, independently
+/// of seeks, playback rate or track boundaries.
+struct GroveClock {
+    private(set) var elapsed: Double = 0
+    private(set) var nextTrain: Double
+    init(firstTrain: Double = .random(in: 300...600)) { nextTrain = firstTrain }
+    var train: Double? {
+        let phase = (elapsed - nextTrain) / 22
+        return (0...1).contains(phase) ? phase : nil
+    }
+    mutating func advance(_ dt: Double) {
+        elapsed += dt
+        if elapsed > nextTrain + 22 { nextTrain += .random(in: 300...600) }
+    }
+}
+
 @MainActor
 final class AudioCanvas: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -19,6 +35,16 @@ final class AudioCanvas: NSView {
     var style = AudioStyle.minimal { didSet { needsDisplay = true } }
     var cover: CGImage? { didSet { if cover !== oldValue { needsDisplay = true } } }
     var minimal: Bool { style == .minimal }
+    var animated = false { didSet { needsDisplay = true } }
+    var clock = GroveClock()
+    private var energy: CGFloat = 0
+
+    func advance(seconds: Double, bass: CGFloat) {
+        guard animated, style.isLandscape else { return }
+        clock.advance(seconds)
+        energy += (bass - energy) * (1 - exp(-seconds / 0.32))
+        setNeedsDisplay(CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * 0.52))
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let w = bounds.width
@@ -35,7 +61,7 @@ final class AudioCanvas: NSView {
             color(0xf8dfb8).setFill()
             bounds.fill()
             color(0xff714c).setFill()
-            let size = min(w * 0.28, h * 0.43)
+            let size = min(w * 0.28, h * 0.43) * (animated ? 1 + energy * 0.045 : 1)
             NSBezierPath(ovalIn: CGRect(x: w * 0.51 - size / 2, y: h * 0.03, width: size, height: size))
                 .fill()
             for (j, ink) in [0x749d98, 0x50898a, 0x375d60, 0x1e424d, 0x1b3c48, 0x0d2935, 0x091923]
@@ -103,15 +129,17 @@ final class AudioCanvas: NSView {
         for (x, level, width) in [
             (0.23, 0.42, 0.08), (0.31, 0.45, 0.056), (0.45, 0.57, 0.088), (0.73, 0.3, 0.19),
         ] {
-            let left = w * x
+            let drift =
+                animated
+                ? ((x + 0.18 + clock.elapsed * (0.003 + level * 0.004)).truncatingRemainder(dividingBy: 1.28)
+                    - 0.18) : x
+            let left = w * drift
             let top = y * level
             let length = width * w
-            polygon(
-                0xdce0ce,
-                [
-                    (left, top), (left + length * 0.34, top - 4 * scale), (left + length, top + scale),
-                    (left + length * 0.6, top + 2 * scale),
-                ])
+            // Three softly rounded lobes move across the sky. No ground shadow.
+            oval(0xdce0ce, left + length * 0.47, top, length * 0.49, scale * 4)
+            oval(0xdce0ce, left + length * 0.41, top - scale * 3, length * 0.22, scale * 7)
+            oval(0xdce0ce, left + length * 0.65, top - scale * 2, length * 0.16, scale * 5)
         }
         polygon(
             0x91a69c, [(0, y * 0.65), (w * 0.23, y * 0.84), (w * 0.61, y * 0.68), (w, y * 0.8), (w, y), (0, y)])
@@ -134,6 +162,25 @@ final class AudioCanvas: NSView {
                 (0, y * 0.89), (w * 0.3, y * 0.91), (w * 0.55, y * 0.88), (w, y * 0.87), (w, y * 1.14),
                 (0, y * 1.14),
             ])
+        if animated, let progress = clock.train {
+            let car = min(50 * scale, w * 0.05)
+            let base = y * 0.887
+            let front = (w + 5 * car) * progress
+            for i in 1...5 {
+                let x = front - CGFloat(i) * car
+                color(0x38524c).setFill()
+                CGRect(x: x, y: base - scale * 10, width: car - scale, height: scale * 10).fill()
+                color(0xa8593b).setFill()
+                CGRect(x: x, y: base - scale * 10, width: car - scale, height: scale * 2).fill()
+                color(0xe4dab4).setFill()
+                for j in 0..<7 {
+                    CGRect(
+                        x: x + car * (0.06 + CGFloat(j) * 0.13), y: base - scale * 6.8, width: car * 0.082,
+                        height: scale * 3.1
+                    ).fill()
+                }
+            }
+        }
         for (u, s, roof) in [(0.331, 0.7, 0x394e47), (0.37, 1.0, 0x844c36), (0.409, 0.64, 0x384c46)] {
             let x = w * u
             let base = y * 0.906
@@ -151,6 +198,33 @@ final class AudioCanvas: NSView {
                     (x, base), (x, base - 8 * a), (x + 4 * a, base - 14 * a), (x + 10 * a, base - 8 * a),
                     (x + 10 * a, base),
                 ])
+        }
+        do {
+            let bright = NSBezierPath()
+            let dark = NSBezierPath()
+            let count = min(1250, Int(w * 0.68))
+            for i in 0..<count {
+                let u = (CGFloat(i) * 0.61803398875).truncatingRemainder(dividingBy: 1)
+                let x = u * w
+                let field = u < 0.32 ? 0.95 + 0.07 * u / 0.32 : 1.02 - 0.12 * (u - 0.32) / 0.68
+                let base = y * (0.92 + max(0, field - 0.92) * CGFloat((i * 37) % 59) / 58)
+                if base < y * 0.94 { continue }
+                let phase = u * 21 + base * 0.08 - (animated ? clock.elapsed * 1.9 : 0)
+                let wave = sin(phase) + 0.23 * sin(phase * 2.7 + u * 5)
+                let lean = (2 + (3 + (animated ? energy * 7 : 0)) * wave) * scale
+                let blade = wave > 0.25 ? bright : dark
+                let height = CGFloat(4 + i % 5) * scale
+                blade.move(to: CGPoint(x: x, y: base))
+                blade.curve(
+                    to: CGPoint(x: x + lean, y: base - height),
+                    controlPoint1: CGPoint(x: x, y: base - height * 0.5),
+                    controlPoint2: CGPoint(x: x + lean * 0.5, y: base - height * 0.7))
+            }
+            for (path, ink) in [(bright, 0xf1d88f), (dark, 0xa48c50)] {
+                color(ink).setStroke()
+                path.lineWidth = max(0.7, 1.3 * scale)
+                path.stroke()
+            }
         }
         polygon(0x858951, [(0, y * 0.95), (w * 0.32, y * 1.02), (w, y * 0.9), (w, y * 1.25), (0, y * 1.25)])
         polygon(0x4c6043, [(0, y * 1.03), (w * 0.55, y * 1.16), (w, y), (w, y * 1.36), (0, y * 1.36)])

@@ -44,10 +44,11 @@ unchanged. Disable both buttons and skip them in the focus order until the
 folder index contains another eligible video. ⌘← and ⌘→ still visit every
 file in the chosen mode.
 
-The viewer keeps the player's default rate in memory alongside volume and
-mute. Capture it before removing the old video and restore it before calling
-play on the next one. The instantaneous rate can be zero when paused or
-finished. Browsing photos preserves the selection until the session ends.
+The viewer reads video speed, volume and mute from UserDefaults on first use
+and saves changes from the controls. It also carries these values through
+photos and restores them before playing the next movie. Use the player's
+default rate because the instantaneous rate can be zero when paused or
+finished. Audio uses its own settings in the library.
 
 During manual navigation the viewer remembers whether the last video was
 paused. Read the player's time control status before removing it and keep
@@ -61,7 +62,7 @@ with Stop at End, repeat the first clip at 1.25×, then switch to Play Next Vide
 and check that the second movie plays once at 1.25×. Pause it, choose 1.5×,
 go back manually and check that the first frame stays at zero with a 1.5×
 label. Press Space and check that playback resumes at 1.5×. Relaunch and
-verify that playback starts at 1× with Play Next Video still selected.
+verify that playback starts at 1.5× with Play Next Video still selected.
 
 ## Acceptance
 
@@ -333,3 +334,113 @@ directly after its bundle was over five minutes old, with one warmup and
 
 The repeat passed all three median and p90 checks. The movie medians
 were within 2% of the preceding build.
+
+## MEDIA-006. MP4 startup investigation, 2027-01-01
+
+The earlier HD H.264 measurements in [the library checks](audio.md#sqlite-and-visualizer-checks-on-2027-01-01)
+showed differences of +5.6, +7.7 and +8.6 ms between total launch medians
+for the library build and 0.2.0. The differences between the in-app
+medians were −0.4, +3.2 and +4.3 ms. In these measurements the outside
+component includes process startup, work before the Swift timestamp and
+polling for the marker. It cannot be attributed entirely to LaunchServices.
+Medians of components need not add to the median of their sum.
+
+Temporary instrumented builds recorded AppKit startup, open delivery, player
+construction, settings, playback, window presentation, player item status
+and layer readiness. In the 18-round run reproducing +6.1 ms overall, the
+time from the open event to the first frame was 103.2 ms for the library
+build and 104.8 ms for 0.2.0. Applying volume, mute and speed took 0.02 ms.
+Bypassing those assignments changed the in-app median from 183.48 to
+183.50 ms. From playable item to visible frame the medians were 4.88
+and 4.94 ms respectively for the library build and 0.2.0.
+Across separate instrumented series the total difference changed sign.
+There was no reproducible 5–9 ms penalty in the player or SQLite.
+
+The viewer used to construct a hidden text field and its constraints even on
+successful opens. It now creates the notice on a folder error and removes it
+when the notice clears. AppKit installs the menus synchronously after initial
+media preparation begins and before the first window is shown. In a separate
+18-round experiment on the same instrumented executable, viewer setup went
+from 4.79 to 2.25 ms and time from applicationWillFinishLaunching to play
+from 36.37 to 32.18 ms. End-to-end medians were 286.3 and 279.4 ms.
+Starting the player in the open handler or changing buffering did not
+consistently improve readiness. Playback policy and the AVPlayerLayer
+first-frame marker are unchanged.
+
+A four-way Release run under concurrent load interleaved two launches
+of the very same 0.2.0 app, the saved pre-change library app and the new
+build. The two identical controls had total medians of 284.9 and 282.1 ms.
+The median absolute gap within a pair was 13.9 ms. The two library builds
+took 279.0 and 289.1 ms. In a separate direct comparison of 36 pairs,
+total medians were 228.1 and 229.1 ms, p90 was 243.1 and 242.5 ms, and
+in-app medians were both 161.2 ms. The new build was faster in 18 pairs.
+The median paired difference was −0.3 ms. The earlier preparation removes
+unnecessary startup work, but the end-to-end gain varies with the run.
+
+The new `--video-only` switch and paired timing columns are documented in
+[the developer guide](../README.Dev.md#media-regression-checks).
+The full local check used Release builds of pre-audio (6eb6c5a), 0.2.0
+(3296c59), and the working tree. Each cell gives median / p90 in ms for
+24 launches after warmup. The runner rotated launch order on each round.
+
+| Sample | pre-audio | 0.2.0 | Working tree |
+| --- | ---: | ---: | ---: |
+| 24 MP JPEG | 204.5 / 257.5 | 204.7 / 258.3 | 199.4 / 260.5 |
+| PNG 1024 | 246.4 / 260.2 | 243.9 / 255.9 | 246.3 / 253.8 |
+| HD H.264 MP4 | 278.7 / 291.5 | 274.9 / 286.0 | 284.4 / 294.9 |
+| 4K HEVC MOV | 271.7 / 288.2 | 276.1 / 297.4 | 279.9 / 295.1 |
+| H.264 M4V | 277.3 / 291.6 | 279.6 / 300.2 | 286.5 / 298.0 |
+
+All 360 measured launches and 15 warmups reached the first frame. The
+MP4 median was 9.5 ms above 0.2.0 and 5.7 ms above pre-audio. The 5%
+median and 10% p90 limits passed for every comparison. The desktop suite
+passed all 113 tests including menu shortcuts, warning creation and removal,
+paused navigation and launch via Finder. Audio startup, CPU, peak RSS,
+snapshot and launch diagnostics passed. Two independent processes saved
+11.86 s then 23.73 s to the temporary audio library.
+
+An additional check replaced only the Audio directory in a 0.2.0 checkout.
+Across 32 rounds with balanced ordering, the unchanged 0.2.0 app took
+281.3 ms, 0.2.0 with the audio replacement took 277.3 ms, the pre-change
+library app took 285.7 ms and the optimized build took 283.9 ms.
+The median paired change inside the optimized app versus 0.2.0 was
++0.12 ms. A separate dyld diagnostic showed the same set of system
+images before the marker for 0.2.0 and the optimized build, including
+SQLite, MediaToolbox and the Swift Accelerate overlay. This rules out
+a new framework load as the explanation on this OS. It does not imply
+identical initialization times.
+
+Another 32 rounds used four identically structured temporary paths with
+different launch order. Median MP4 times were 291.6 ms for 0.2.0, 291.7 ms
+for pre-audio, 286.0 ms for the pre-change library app and 291.2 ms for
+the optimized build. These runs do not establish that the path itself
+affects launch time.
+
+The installed app matched the tested binary. In 36 rounds of the original
+rotating order it took 289.4 / 304.2 ms compared to 279.4 / 299.4 ms
+for 0.2.0 and 285.1 / 304.6 ms for pre-audio. Yet it won 18 of 36 pairs
+against each build. Its paired medians were +0.1 and +0.4 ms respectively.
+The first 12 launches in each series clustered around 241–246 ms and
+the last 24 around 293–294 ms. Subtracting separate medians in a run
+with this common shift amplified the apparent gap.
+
+The runner now uses all six launch orders instead of rotating a single
+order. This balances both the position and previous build over six rounds.
+It also records the median paired change and win count alongside the
+original checks. These diagnostics do not relax the release limits.
+
+Final installed MP4 check with all six orders, 36 measured launches per
+build. Values are in ms. Paired changes subtract the reference within
+each round. The counts show how often the installed build was faster.
+
+| Build | Median | p90 | Paired total change | Paired in-app change | Wins |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Installed | 290.6 | 307.7 | — | — | — |
+| 0.2.0 | 293.8 | 305.7 | −3.1 | −0.5 | 21/36 |
+| pre-audio | 290.0 | 307.7 | +8.1 | +0.1 | 14/36 |
+
+The original gap relative to 0.2.0 did not persist across controls.
+The positive paired total against pre-audio is still visible. The tests
+show substantial run-to-run variation and do not establish a single
+cause or a guaranteed speedup. Measurements cover local synthetic clips
+and warm OS caches on this Mac.
